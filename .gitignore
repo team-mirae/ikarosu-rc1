@@ -1,0 +1,7 @@
+build/
+local/
+# Topre firmware images and any dumps (pairing keys, serials)
+*.rfb
+*.bin
+dumps/
+.DS_Store
