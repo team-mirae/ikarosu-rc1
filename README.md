@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo/ikarosu-rc1-icon.svg" width="150" alt="ikarosu-rc1"></p>
+
 # イカロスRC1
 
 **ikarosu-rc1** is a custom firmware for the **REALFORCE RC1** (JIS layout, `C1HJ`), the sibling of
@@ -12,3 +14,8 @@ Read [CAUTION.md](CAUTION.md) before installing anything.
 ## License
 
 [MIT](LICENSE).
+
+## Logo
+
+[docs/logo/](docs/logo/): the ikarosu melting keycap with a honeycomb cut into its top, after the RC1's honeycomb back
+cover (light, dark and adaptive SVGs; PNGs from 16 to 1024 px) and the social preview image.
