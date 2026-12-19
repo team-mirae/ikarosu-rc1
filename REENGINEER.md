@@ -45,6 +45,10 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
 - **No recovery step before the first custom install** (2026-12-20, the user's call). If an install fails, the
   fallback is opening the case for SWD/BOOT0.
 - **Equivalence for intended behaviour, not for bugs**, as in ikarosu.
+- **Version `A0.0n`** (2026-12-20). Our firmware reports `0A 00 00 0n` in `02` and in its `.rfb` footer: never newer
+  than A0.12, so REALFORCE CONNECT will always install A0.12 over it (a second way back besides our CLI).
+- **Conservative scan rate** (2026-12-20, the user's call). Low latency is not a goal: scan no faster than A0.12
+  (one pass per 2 ms) and keep its release confirmation (`docs/spec/ec-scan.md`, "Our scan rate").
 
 ## Side study: dmk on a virtual RC1
 

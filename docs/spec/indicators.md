@@ -1,0 +1,176 @@
+# Spec: indicators (the single status LED)
+
+Status: written 2026-12-20 from Topre's A0.12 application (`C1HJ_verA012.rfb`), by static analysis and by running
+A0.12's own LED code in the emulator (`openhhkb/tools/rc1-emu`). Not yet checked against the real LED except where
+marked. Board: REALFORCE RC1 JIS (`C1HJ`), STM32L433RCT6.
+
+Related specs: [power.md](power.md) (power states, charging, battery level, eco mode, sleep),
+[bluetooth.md](bluetooth.md) (link states and slots that most patterns report).
+
+Confidence labels used below: **[HW]** confirmed on our hardware, **[E]** seen in the emulator running A0.12,
+**[S]** static analysis of A0.12, **[M]** Topre's printed manual (`E13C1HJ11JP-Rev1`, page 3 "LED インジケータ"),
+**[G]** guess.
+
+## 1. Purpose
+
+Drive the one status LED (between F12 and Delete) so the user can see the connection (USB or Bluetooth slot),
+pairing, power-off, charging, low battery and the result of Fn functions.
+
+## 2. Hardware
+
+The status LED is **one RGB LED with three channels**, each on its own GPIO, driven high to light. It is not
+bi-colour and it is not driven by a hardware timer. **[S][E]** (The earlier analysis note "PC11/PC10/PC2", from
+FaKeFORCE's reading of the US image and repeated in [platform.md](platform.md), does not match A0.12: the LED
+render code writes only GPIOB bits 11, 10 and 2, and in the emulator the host LED command `A1` with mask 1/2/4
+toggles exactly PB2/PB10/PB11. PC10/PC11 are the Bluetooth module's reset and enable lines (bluetooth.md 3),
+which explains platform.md's "PC11 high, PC10 pulses about 11 ms"; PC2 belongs to the key matrix. platform.md's
+pin map should be reconciled with this section.)
+
+| Channel | Pin | Lit when | Confidence |
+|---|---|---|---|
+| Red | **PB11** | pin high | [S][E] |
+| Green | **PB10** | pin high | [S][E] |
+| Blue | **PB2** | pin high | [S][E] |
+
+Two more outputs are switched with the LED [S]:
+
+| Pin | A0.12 behaviour | Reading |
+|---|---|---|
+| **PC8** | Driven high whenever the LED becomes active (any pattern starts); driven low when the LED is switched fully off; also forced low in the last 100 ms of the power-off fade. | [G] supply/enable for the LED (or its driver). |
+| **PB1** | If it reads low when the LED becomes active, it is driven high. Driven low only by the power-off sequence (after the fade, before sleep/off). | [G] a shared peripheral rail that the LED needs. |
+
+All five pins are push-pull outputs, no pull, low speed, initial level low (from the GPIO set-up at boot) [S].
+
+### 2.1 Software PWM
+
+Brightness per channel is 0–255 in the firmware's colour model, rendered as a 6-bit software PWM [S][E]:
+
+- Duty value per channel `d = colour >> 2` (0–63).
+- One PWM step per 125 µs system tick (TIM7, 8 kHz; see power.md section 3). 63 steps make one PWM period:
+  **7.875 ms, about 127 Hz**.
+- At step 0 every channel with `d != 0` is driven high, every channel with `d == 0` low. At each later step
+  `s` (1–62) a channel is driven low once `d <= s`. So a channel is high for `d` of 63 steps; `d = 63` (colour
+  252–255) is always on.
+- While the LED is active the MCU never sleeps (the sleep condition in power.md section 6.2 requires the LED
+  inactive), because the PWM needs the 8 kHz tick.
+
+Deliberate freedom for ikarosu-rc1: any PWM method (hardware timer channels are not available on these pins, so
+software PWM or plain on/off) is acceptable if the perceived colours below are kept. [G] Plain on/off with
+"any non-zero channel = on" would turn orange (255,128,0) into yellow and purple (64,0,255) into magenta-ish, so
+keep at least two duty levels.
+
+## 3. Colours
+
+| Name | R,G,B (0–255) | Used for |
+|---|---|---|
+| Green | 0,255,0 | USB, battery ≥ 30 %, eco level |
+| Blue | 0,0,255 | Bluetooth (pairing, connecting, connected, slot number) |
+| Red | 255,0,0 | Battery < 10 %, low-battery alert |
+| Yellow | 255,255,0 | Power-off, battery 10–29 %, simple mode "will disable" |
+| Orange | 255,128,0 | Charging |
+| Cyan | 0,255,255 | Keymap number |
+| Purple | 64,0,255 | APC setting number, simple mode "will enable" |
+| White | 255,255,255 | Settings saved, simple-mode toggle done |
+| Magenta | 255,0,255 | Shown 1.5 s by one vendor command (not identified) [S] |
+
+## 4. Animation engine
+
+A0.12 runs the LED state machine from a **1 ms tick** [S][E]. It keeps three layers; the highest active layer is
+shown [E]:
+
+1. **Flash layer** (highest, expires by itself). Kinds:
+   - *Solid for T*: colour for T ms, then the layer ends.
+   - *Fade for T*: brightness ramps up from 0 by 1/255 of full scale per ms (full after 255 ms), holds, and ramps
+     down over the last 255 ms, total T ms. With T = 1000: 100 at 100 ms, 200 at 200 ms, full from about 255 ms to
+     745 ms, back to 0 at 1000 ms [E].
+   - *N blinks of period P*: on for P/2, off for P/2, repeated N times, then the layer ends.
+2. **Pattern layer** (persists until replaced or cleared). Kinds:
+   - *Solid* (no timeout).
+   - *Groups*: N blinks (on P/2, off P/2), then a further gap G off, repeated. Example N=1, P=1000, G=1500: on
+     500 ms, off 2000 ms, period 2500 ms [E]. Example N=4, P=200, G=300: four 100/100 ms blinks, then 400 ms off
+     (the last blink's 100 ms off plus G), period 1100 ms [E].
+   - *Breathing*: triangle wave from 0 to full over P/2 and back to 0 over P/2, repeated. With P = 3000: 42 at
+     250 ms, 127 at 750 ms, 255 at 1500 ms, 127 at 2250 ms, 0 at 3000 ms [E].
+3. **Base layer** (lowest, persists): a solid colour. Only charging uses it.
+
+When a flash ends the display returns to the pattern layer (restarting its cycle) or, if none, the base layer
+[E]. [E] quirk: if the pattern is *solid*, A0.12 keeps showing the flash's colour after the flash ends instead of
+the solid pattern's colour, until the pattern is set again. Treat this as a bug, not intended behaviour.
+
+Clearing: "clear flash" ends the flash layer; "clear pattern" ends flash and pattern layers; "clear base" ends the
+base layer. When no layer is active the LED is switched off fully (PC8 low).
+
+## 5. Every pattern A0.12 shows, and when
+
+N below means "slot or setting number": slot 1 → 1 blink … slot 4 → 4 blinks. Internally slots are 0–3 and the
+blink count is index + 1.
+
+| # | Situation | Layer and pattern | Ends | Confidence |
+|---|---|---|---|---|
+| 1 | **Pairing mode** (Fn+P, PAIR RUN) | Pattern, blue *breathing*, P = 3000 ms | Slot chosen, PAIR ESC, timeout (power.md 7) | [S][E]; manual says "青点滅（ゆっくり）" [M]; user saw a slow blue blink on the real unit [HW] |
+| 2 | **Waiting to pair on slot N** (Fn+1…4 in pairing mode; Fn+1…4 on an empty slot; first power-on with no saved output → slot 1) | Pattern, blue *groups*: N blinks of 500 on/500 off, then 1500 ms off, repeated | Host bonds and connects, or timeout | [S][E]; [M] "ペアリング待ち: 指定したスロット番号と同じ回数だけ青点灯" |
+| 3 | **Connecting to bonded slot N** (power-on, Fn+1…4 on a bonded slot, link lost) | Pattern, blue *groups*: N blinks of 100 on/100 off, then 300 ms off, repeated | Connected or timeout | [S]. The manual's "接続待ち: Bluetooth 青点灯" describes this loosely [M]. |
+| 4 | **Waiting for USB** (output switched to USB, host not yet configured the device) | Pattern, green *solid* | Configured | [S] |
+| 5 | **Connected** | Pattern cleared, then flash *solid for 1200 ms*: blue (Bluetooth) or green (USB) | 1.2 s | [S]; [M] "接続完了 … (その後消灯)" |
+| 6 | **Slot check** (Fn+F10 PAIR CHK, or a short power-button press while connected) | USB: flash green *solid 2200 ms*. Bluetooth slot N: flash blue *N blinks, P = 500* (250/250) | — | [S]; [M] "接続中スロット確認" |
+| 7 | **Battery check** (Fn+F11 BATT CHK) | Flash *solid 1000 ms*: green if level ≥ 30 %, yellow if 10–29 %, red if < 10 % | 1 s | [S]; [M] same thresholds |
+| 8 | **Eco level** (Fn+F12 ECO, cycles Lv1→Lv2→Lv3→Lv4→Lv1) | Flash green *N blinks, P = 500*, N = new level (1–4) | — | [S]. The manual says "緑点灯（その後消灯）, OFF は赤点灯" [M]; A0.12's key never reaches OFF, and no red eco pattern was found. See open question 3. |
+| 9 | **Keymap** (Fn+F1…F4 MAP1–4, or the keymap-cycle function) | Flash cyan *N blinks, P = 500* | — | [S]; [M] "水色点灯" |
+| 10 | **APC setting** (Fn+Q/W/E/R APC1–4, and APC next/previous functions) | Flash purple *N blinks, P = 500* | — | [S]; [M] "紫色点灯" |
+| 11 | **Save settings** (Fn+SAVE) | Flash white *fade, T = 1000* | 1 s | [S]; [M] "白点灯" |
+| 12 | **Simple mode chord** (Fn+S+M held) | While held: purple (the chord will enable simple mode) or yellow (will disable), refreshed as a 120 ms solid flash every 100 ms, so it looks solid. After 3 s held: white *solid 1000 ms*, mode toggled and saved | Release or 3 s | [S]; [M] (page 7) |
+| 13 | **Power-off** (button held, unplugging while on USB, PAIR DEL on battery, eco timeout) | All layers cleared, then flash yellow *fade, T = 1500* | Off after 1.5 s | [S]; [M] "電源オフ: 黄点灯（その後消灯）". The first power-off after a reset is silent (no fade), whatever triggers it: A0.12 boots on battery straight into "off" through this path (power.md 5.1). After a USB boot, the first user power-off is therefore also silent [S] (open question 7). |
+| 14 | **Charging** (USB power present, charger on) | Base orange *solid* | Full, charging stopped, or USB removed | [S]; [M] "充電中: 橙色に点灯". Suppressed when eco is Lv4-custom with its LED flag off [S]. |
+| 15 | **Low-battery alert** (level ≤ 10 %, not charging, powered on) | Every 10 s: flash red *2 blinks, P = 500* (250/250 twice) | While the condition holds | [S]; the manual says "赤点滅（10秒に1回）" [M]; a reviewer saw a double red blink at 10 % (public source, matches A0.12) |
+| 16 | **Host-set colour** (vendor command `A1`) | Channel mask bit 0 = blue, bit 1 = green, bit 2 = red, with a level and a duration | Duration | [E] (mask 1 → PB2, 2 → PB10, 4 → PB11). Byte layout belongs in the vendor-channel spec. |
+| 17 | One unidentified vendor command | Flash magenta *solid 1500 ms* | 1.5 s | [S] |
+
+Physical keys come from A0.12's default Fn layer [S]: 1–4 = slots, 5 = USB,
+P = PAIR RUN, Esc = PAIR ESC, Delete = PAIR DEL, F1–F4 = MAP1–4, Q/W/E/R = APC1–4, F7/F8/F9 = mute/vol−/vol+,
+F10 = PAIR CHK, F11 = BATT CHK, F12 = ECO, and SAVE on one more Fn-layer position (keys spec).
+
+Nothing is shown for caps lock or other host LEDs (the RC1 has no caps-lock indicator).
+
+## 6. Timing summary
+
+| Item | Value | Confidence |
+|---|---|---|
+| PWM step / period / resolution | 125 µs / 7.875 ms (127 Hz) / 6 bit | [S] |
+| Animation tick | 1 ms | [S] |
+| Pairing-mode breathing period | 3000 ms | [S][E] |
+| Pair-wait groups | 500/500 ms blinks, 1500 ms gap | [S][E] |
+| Connecting groups | 100/100 ms blinks, 300 ms gap | [S][E] |
+| Connected flash | 1200 ms | [S] |
+| USB slot-check flash | 2200 ms | [S] |
+| Number blinks (slot, keymap, APC, eco) | 250 on / 250 off | [S][E] |
+| Battery check | 1000 ms | [S] |
+| Save / simple-mode done | 1000 ms | [S] |
+| Power-off fade | 1500 ms | [S] |
+| Low-battery alert | 2 × 250/250 ms every 10 s | [S][E] |
+
+## 7. Test vectors
+
+Run the animation engine with a 1 ms tick from t = 0 (pattern or flash set at t = 0, first tick at t = 1):
+
+| Set-up | Expected (R,G,B) |
+|---|---|
+| Breathing blue, P=3000 | t=250: (0,0,42); t=1500: (0,0,255); t=2250: (0,0,127); t=3000: (0,0,0) |
+| Groups blue N=1, P=1000, G=1500 | on t=1–499, off t=500–2500, on from t=2501 |
+| Groups blue N=4, P=200, G=300 | on 1–99, off 100–199, … 4th on 600–699, off 700–1100, on from 1101 |
+| Base orange, then flash green solid 500 ms | green until t=499, orange from t=500 |
+| Groups blue, then flash green solid 300 ms | green until 300, groups restart at t=301 |
+| Fade white T=1000 | t=100: 100; t=300…700: 255; t=900: 100; t=1000: off |
+| 2 red blinks, P=500 | red 1–249, off 250–499, red 500–749, off 750–999, layer ends |
+| Battery 30 %, 29 %, 10 %, 9 % → battery check | green, yellow, yellow, red |
+
+## 8. Open questions
+
+1. **PC8 and PB1** — what they power. If PC8 is the LED supply, can it stay high? [G]
+2. Does the real LED look right at 127 Hz software PWM (no visible flicker)? [HW pending]
+3. **Eco "OFF" display.** The manual shows red for eco OFF; A0.12's Fn+ECO cycles only Lv1–Lv4 and blinks green.
+   Does any path show red for OFF (e.g. when the level was set to OFF by CONNECT)? [S: none found]
+4. The 120 ms/100 ms refresh in the simple-mode chord: confirm it looks solid on the real unit. [G]
+5. The solid-pattern-after-flash quirk (section 4): confirm it is a bug and not visible in normal use. [E]
+6. "Connected" flash duration (1.2 s) vs the manual's "その後消灯" – fine to keep 1.2 s. [S]
+7. Silent first power-off after a USB boot (row 13): a side effect of the boot path, so probably a bug. ikarosu-rc1
+   should show the fade for every user-visible power-off and skip it only for the boot-time "start off". [S][G]
