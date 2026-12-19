@@ -131,6 +131,11 @@ F10 = PAIR CHK, F11 = BATT CHK, F12 = ECO, and SAVE on one more Fn-layer positio
 
 Nothing is shown for caps lock or other host LEDs (the RC1 has no caps-lock indicator).
 
+**ikarosu-rc1 decision (2026-12-20, the user's call): no "running" heartbeat.** Once the host has configured the
+device, the LED stays fully off while the keyboard is in normal use, as A0.12 does after row 5. Bring-up images
+may signal differently, but a released image must not blink green or blue while it simply runs. Patterns that
+report an event (waiting for the host, updater hand-off, and the rows above once implemented) are unaffected.
+
 ## 6. Timing summary
 
 | Item | Value | Confidence |
