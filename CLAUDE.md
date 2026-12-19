@@ -5,9 +5,10 @@ and [ikarosu-studio](https://github.com/team-mirae/ikarosu-studio). MIT.
 
 **Read [CAUTION.md](CAUTION.md) first and warn the user before doing anything else.**
 
-This repository is a stub. Research on the RC1 lives in
-[openhhkb/analysis/realforce-rc1-jis](https://github.com/team-mirae/openhhkb/tree/main/analysis/realforce-rc1-jis);
-start there, and keep findings there until there is firmware to write.
+The firmware is being written as a clean room: read [REENGINEER.md](REENGINEER.md) and keep to your role.
+Spec writers write `docs/spec/`. Implementers write `firmware/` from `docs/spec/` alone, and never read
+[openhhkb/analysis/realforce-rc1-jis](https://github.com/team-mirae/openhhkb/tree/main/analysis/realforce-rc1-jis),
+Topre images, dumps, disassembly or dmk. Raw research stays in openhhkb.
 
 ## Hardware rules
 

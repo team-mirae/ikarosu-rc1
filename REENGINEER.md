@@ -1,0 +1,52 @@
+# Clean-room plan for the RC1
+
+Status (2026-12-20): Phases 1–2 started. Same method as
+[ikarosu's REENGINEER.md](https://github.com/team-mirae/ikarosu/blob/main/REENGINEER.md), with one difference:
+the protected source here is Topre's own A0.12 application (proprietary), as well as dmk.
+
+## Roles
+
+- **Spec writers** may read Topre's A0.12 image and its disassembly, the analysis in
+  [openhhkb/analysis/realforce-rc1-jis](https://github.com/team-mirae/openhhkb/tree/main/analysis/realforce-rc1-jis),
+  passthrough captures, read-only dumps, the manual and dmk (aroum, MIT). They write `docs/spec/` only.
+- **Implementers** read only `docs/spec/`, ST's documents for the STM32L433 (RM0394, the datasheet, the Cortex-M4
+  manuals), public datasheets of parts the specs name, and ikarosu's clean `firmware/` tree. They never read
+  openhhkb's analysis, `*.rfb` files, dumps, disassembly, Topre binaries, dmk or dmk-derived code, and never share an
+  agent or a context with a spec writer.
+- Specs describe behaviour, timings, registers, pins and byte formats in prose and tables. They never quote
+  disassembly or decompiled code. Where a spec is unsure, it says so under "Open questions"; implementers ask
+  instead of guessing.
+
+## Phases
+
+1. **Evidence** (spec writers; nothing is sent to the keyboard). Static analysis of A0.12, the captures and the
+   emulator (`openhhkb/tools/rc1-emu`).
+2. **Specs** in `docs/spec/`, one file per area, each with test vectors and open questions.
+3. **Clean-room implementation** in `firmware/`. The base comes first: the platform, scanning, the JIS keymap and
+   Fn layer, wired USB, the status LED, the vendor channel and the hand-off to Topre's updater. Then the features,
+   in this order (decided 2026-12-20):
+   1. NKRO.
+   2. Vial without a definition file (the definition is embedded, as in ikarosu's main build).
+   3. Support in [ikarosu.teammirae.com](https://ikarosu.teammirae.com), the remap app in the ikarosu repo.
+   4. US ANSI compatibility (ANSI mode on the JIS board).
+   5. The rest, including eco mode, power and Bluetooth.
+4. **Rollout** on the real RC1, one change per install, each with the user's OK, logged in
+   `docs/hardware-log.md`:
+   1. A0.12 repacked with one harmless byte changed, which proves the updater accepts a repacked image.
+   2. A bring-up image that enumerates, shows the LED and hands off to the updater. A0.12 is then flashed back to
+      prove the way back works from our code.
+   3. Scanning, keys and calibration, then each feature above in order, one at a time.
+
+## Decided
+
+- **Topre's updater stays** (2026-12-20). It is at `0x08000000` and is never written. Our application lives where
+  A0.12's does and must always be able to hand off to the updater, so `openrealforce firmware-flash` can put A0.12
+  back.
+- **No recovery step before the first custom install** (2026-12-20, the user's call). If an install fails, the
+  fallback is opening the case for SWD/BOOT0.
+- **Equivalence for intended behaviour, not for bugs**, as in ikarosu.
+
+## Side study: dmk on a virtual RC1
+
+A separate agent ports aroum/dmk `dev` to the RC1 inside the emulator, to learn what dmk needs. That agent reads
+dmk, so its report is input for spec writers only. Implementers never see it or its patches.
