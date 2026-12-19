@@ -218,11 +218,14 @@ impl Rc1 {
     }
 }
 
-/// The unit number in ROM block 2 (factory data, flash-layout.md): its first run of at least 4 letters, digits or
-/// '-'. None when there is no such run. The rest of the block is never printed.
+/// The unit number in ROM block 2 (factory data, flash-layout.md). On our RC1 the block starts with the model name
+/// (`C1HJ53`) and then the label's serial, so this is the first run of at least 4 letters, digits or '-' that is not
+/// the model name (does not start with "C1H"). None when there is no such run. The rest of the block is never printed.
 pub fn unit_from_block(b: &[u8]) -> Option<String> {
     let ok = |c: u8| c.is_ascii_alphanumeric() || c == b'-';
-    b.split(|&c| !ok(c)).find(|run| run.len() >= 4).map(|run| String::from_utf8_lossy(run).into_owned())
+    b.split(|&c| !ok(c))
+        .find(|run| run.len() >= 4 && !run.starts_with(b"C1H"))
+        .map(|run| String::from_utf8_lossy(run).into_owned())
 }
 
 /// Read-only identification of one port: `01 00`, `02`, `C1` 0 and (application only) `C1` 2, then `01 01`. Only
@@ -290,6 +293,9 @@ mod tests {
         let mut c = [0xFFu8; 32];
         c[0..3].copy_from_slice(b"\x01AB"); // too short
         assert_eq!(unit_from_block(&c), None);
+        let mut d = [0u8; 32];
+        d[0..17].copy_from_slice(b"C1HJ53 A 12345678"); // the model name first, then the unit number
+        assert_eq!(unit_from_block(&d).as_deref(), Some("12345678"));
     }
 
     fn rc1(pid: u16, unit: Option<&str>, path: &str) -> Rc1 {

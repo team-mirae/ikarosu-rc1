@@ -1,0 +1,14 @@
+# Hardware log
+
+Every install on a real RC1, newest last. One change per install; the user checks the keyboard after each.
+
+- 2026-12-20: **bring-up image 0.1.0** (`ikarosu-rc1-0.1.0-c1hj.rfb`, version A0.01, 12,688 B of 128 KiB) installed
+  on our RC1 JIS (`C1HJ53`) with `ikarosu-rc1 flash`, from stock A0.12, on a Mac mini front port with the YubiKey
+  unplugged. Topre's updater kept `0853:031A`; the image came back as `C1HJ53 A0.01` with the four interfaces.
+  User: **LED green-blue, once a second** (the "configured" pattern). Keys don't type in this image, as designed.
+  Difference from stock: ROM blocks 1–4 come from the 0x08030000 page, but stock answers them from elsewhere (block 2
+  holds the unit number, block 4 the APC point flags), so `list` showed no unit number. To fix in the specs.
+- 2026-12-20: **back to stock** with `ikarosu-rc1 flash vendor/C1HJ_verA012.rfb`: `C1HJ53 A0.12`, unit number back.
+  User: works. REALFORCE CONNECT 4.1.3 (in the VM, through the write-blocking passthrough) opened the keyboard:
+  model C1HJ53, name RC1, A0.12, Japanese, battery 100 %, and its heatmap updated live while typing.
+  **Both goals of the bring-up met: our image installs, and the CLI takes the keyboard back to stock.**
