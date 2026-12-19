@@ -135,7 +135,9 @@ int main(void)
     for (;;) {
         iwdg_feed();
         if (scanning && scan_take(raw, &pass_seen)) {
-            calib_pass(raw, key_edge); /* every key, in key-index order; edges go to the key engine and the queue */
+            /* every key, in key-index order, at the pass's time (learner steps every 4 ms of it); edges go to the
+             * key engine and the queue */
+            calib_pass(raw, pass_seen * SCAN_PASS_MS, key_edge);
         }
         usb_app_task();
         uint32_t now = millis();

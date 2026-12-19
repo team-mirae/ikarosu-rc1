@@ -40,6 +40,9 @@ void board_usb_detach(void);      /* clear the D+ pull-up if the USB peripheral 
 /* Key-sensing supply, idle pins, ADC1, then TIM7 starts one channel slot every 125 us (a pass every 2 ms). False if
  * the ADC did not become ready (no scan then; USB and the vendor channel still run). */
 bool scan_start(void);
+/* One pass every SCAN_PASS_MS (16 slots of 125 us; ec-scan.md "Our scan rate", calibration.md F1). Pass numbers
+ * count passes since scan_start(), so pass number x SCAN_PASS_MS is the pass's time in ms (calib_pass). */
+#define SCAN_PASS_MS 2u
 /* Copy the latest finished pass (matrix_cells order) if it is newer than *seen; *seen = its pass number. */
 bool scan_take(uint16_t raw[MATRIX_CELLS], uint32_t *seen);
 void scan_set_led(uint8_t rgb); /* shown between slots; red and blue are blanked during every slot */

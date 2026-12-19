@@ -14,8 +14,8 @@ static const uint16_t STOCK_POINT_DEPTH[CALIB_POINTS] = {80, 150, 220, 300, 220,
                                                          220, 220, 220, 220, 220, 220, 220, 220};
 #define STOCK_ACTIVE_MAP 2u /* APC3, 2.2 mm (ROM block 48 byte 0) */
 #define SPAN_CAP_SUM     3200u
-#define DRIFT_SAMPLES    83u /* rest += 1 when drift-run exceeds this */
-#define SNAP_FALL_AFTER  5u  /* rest -= 1 per sample once low-run exceeds this */
+#define DRIFT_STEPS      83u /* rest += 1 when drift-run exceeds this many learner steps */
+#define SNAP_FALL_AFTER  5u  /* rest -= 1 per learner step once low-run exceeds this */
 #define SPAN_DEPTH_SHRINK 380u
 
 /* C3 words 4-11: constants of unknown meaning, returned as A0.12 does (calibration.md open question 2). */
@@ -91,25 +91,43 @@ uint16_t calib_depth_to_delta(uint32_t depth, uint32_t span)
     return (uint16_t)(v > span ? span : v);
 }
 
+uint16_t calib_effective_span(uint32_t span, uint32_t bias_permille)
+{
+    uint32_t cut = bias_permille >= 1000u ? span : (span * bias_permille) / 1000u; /* floor(span * B / 1000) */
+    uint32_t s = span - cut;
+    return (uint16_t)(s > s_p.min_span ? s : s_p.min_span);
+}
+
 uint16_t calib_threshold(uint8_t key)
 {
     uint8_t point = s_assign[s_map][key & 0x7Fu];
-    return calib_depth_to_delta(s_point_depth[point % CALIB_POINTS], s_key[key & 0x7Fu].span);
+    uint16_t s_eff = calib_effective_span(s_key[key & 0x7Fu].span, CALIB_ACTUATION_BIAS); /* F4 */
+    return calib_depth_to_delta(s_point_depth[point % CALIB_POINTS], s_eff);
 }
 
-bool calib_sample(uint8_t key, uint16_t raw)
+/* calibration.md "Learner step": the first sample, then the first sample at or after each due time. */
+static bool learner_step(calib_key_t *k, uint32_t t_ms)
 {
-    calib_key_t *k = &s_key[key & 0x7Fu];
+    if (!k->sampled) {
+        k->sampled = 1u;
+        k->due = t_ms + CALIB_LEARNER_STEP_MS;
+        return true;
+    }
+    if ((int32_t)(t_ms - k->due) < 0) {
+        return false;
+    }
+    k->due += CALIB_LEARNER_STEP_MS;
+    return true;
+}
 
-    /* 1. Store the raw value; d before any rest change. */
-    k->raw = raw;
-    int32_t d = (int32_t)raw - (int32_t)k->rest;
-
+/* Steps 2 and 3 (calibration.md "Rest learner", "Span learner"), once per learner step, with step 1's d. */
+static void learn(calib_key_t *k, uint16_t raw, int32_t d)
+{
     /* 2. Rest learner. */
     if (d >= 0) {
         k->low_run = 0;
         if (d > (int32_t)s_p.drift_floor && d < (int32_t)s_p.drift_ceiling) {
-            if (++k->drift_run > DRIFT_SAMPLES) {
+            if (++k->drift_run > DRIFT_STEPS) {
                 k->drift_run = 0;
                 k->rest++;
             }
@@ -142,6 +160,21 @@ bool calib_sample(uint8_t key, uint16_t raw)
             k->span = (uint16_t)(span - 1 > (int32_t)s_p.min_span ? span - 1 : (int32_t)s_p.min_span);
         }
     }
+}
+
+bool calib_sample(uint8_t key, uint16_t raw, uint32_t t_ms)
+{
+    calib_key_t *k = &s_key[key & 0x7Fu];
+
+    /* 1. Store the raw value; d before any rest change. */
+    k->raw = raw;
+    int32_t d = (int32_t)raw - (int32_t)k->rest;
+    int32_t p3 = s_p.hysteresis;
+
+    /* 2 and 3 only on a learner step: the samples in between never train rest or span. */
+    if (learner_step(k, t_ms)) {
+        learn(k, raw, d);
+    }
 
     /* 4. Decision, with d recomputed after the rest learner. Hysteresis is against the previous decision. */
     d = (int32_t)raw - (int32_t)k->rest;
@@ -168,14 +201,14 @@ bool calib_sample(uint8_t key, uint16_t raw)
     return true;
 }
 
-void calib_pass(const uint16_t raw[MATRIX_CELLS], calib_edge_fn edge)
+void calib_pass(const uint16_t raw[MATRIX_CELLS], uint32_t t_ms, calib_edge_fn edge)
 {
     for (unsigned key = 0; key < KEY_COUNT; key++) {
         uint8_t cell = s_cell_of_key[key];
         if (cell == KEY_NONE || raw[cell] > 0x0FFFu) {
             continue; /* no cell, or the ADC did not finish (SCAN_RAW_INVALID): skip the sample */
         }
-        if (calib_sample((uint8_t)key, raw[cell]) && edge) {
+        if (calib_sample((uint8_t)key, raw[cell], t_ms) && edge) {
             edge((uint8_t)key, s_key[key].state != 0u);
         }
     }

@@ -1,10 +1,13 @@
-# ikarosu-rc1 firmware: 0.3.2, Vial without a definition file
+# ikarosu-rc1 firmware: 0.3.3, Vial without a definition file
 
 Clean-room firmware for the REALFORCE RC1 JIS (`C1HJ`, STM32L433RC), written only from `docs/spec/` (see
 [REENGINEER.md](../REENGINEER.md)). 0.3.0 builds on 0.2.0, which types on our RC1 (`docs/hardware-log.md`). It keeps
 everything 0.2.0 does (USB identity, Topre's four interfaces, vendor channel and C1 map, E0 hand-off, watchdog and
 safety net, scan and calibration, NKRO) and adds **Vial** (feature 2): a fifth interface, the embedded definition,
 no unlock gate, and the keymap stored in flash and used for typing. Bluetooth and the ANSI layer are not in it.
+0.3.3 keeps 0.3.2's feel on purpose (calibration.md "ikarosu-rc1 feel"): the rest and span learners now run once per
+4 ms learner step, as A0.12's, instead of on every 2 ms sample (0.3.2's bug), and the earlier actuation that bug gave
+is back as a named actuation bias (B = 42 per mille of the span).
 
 Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this directory talks to a keyboard.
 
@@ -23,14 +26,18 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   off, and the CPU sleeps at 4 MHz. When USB power appears, the image resets and comes back in USB mode. When USB
   power is gone for 100 ms, it resets and comes back in battery mode.
 - **EC scan** (`ec-scan.md`): TIM7 at 8 kHz, one sense-channel slot per interrupt, so one pass of 16 slots every
-  **2.000 ms, never faster** (REENGINEER.md "Conservative scan rate"). Each populated cell: select the channel,
+  **2.000 ms, never faster** (calibration.md F1; A0.12 takes 4 ms). Each populated cell: select the channel,
   strobe its drive line, settle 1 us, one ADC1 conversion on PC3. The status LED's red and blue channels are
   blanked during every slot; the LED shows its colour between slots.
 - **Calibration** (`calibration.md`): rest and span learners, P1-P7 from the identity page (bytes 128-143; stock
   values when the flag is not 0x01), the actuation point of every key from the active APC map, its points and the
   per-key point indices in Topre's settings bank (the bank A0.12 would load; stock APC3 = 2.2 mm when both banks
-  are invalid), hysteresis P3. **Edge confirmation**: a press needs two consecutive passes decided pressed (A0.12:
-  one), a release two (as A0.12). A one-pass dip in the middle of a press does not double the key.
+  are invalid), hysteresis P3 = 20. The learners run only on **learner steps**, every second pass (one per 4 ms
+  of pass time, per key), so rest snaps 120 ms after start-up, drifts 1 count per 336 ms, and spans match A0.12's.
+  **Actuation bias** (F4): the threshold uses s_eff = max(P6, span - floor(span x 42 / 1000)); the learners and C3
+  word 3 keep the learned span, and a cold key (span 1400) actuates exactly as on stock. **Edge confirmation**
+  (F2, F3): a press needs two consecutive passes decided pressed (A0.12: one), a release two (as A0.12). A one-pass
+  dip in the middle of a press does not double the key.
 - **Keys** (`keys.md`, `matrix-map.md`): the keymap in RAM, loaded from the Vial store, else the defaults: keys.md 4
   with 4.0's changes (the user's layout, which wins over A0.12's factory map): left of A Ctrl, Caps Lock where
   keys.md 4.0 puts it, right Ctrl and the bottom-left Fn both Fn, the language keys Mac eisuu / Space / Mac kana /
@@ -61,7 +68,7 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   word and resets. **The keymap the keys use is the stored one.**
 - **Vendor channel** (interface 2, `vendor-protocol.md` v1 set):
   - `01` session.
-  - `02`: model plus the Topre version A0.05 (`0A 00 00 05`). The model is identity bytes 0-7 when bytes 0-2 are
+  - `02`: model plus the Topre version A0.06 (`0A 00 00 06`). The model is identity bytes 0-7 when bytes 0-2 are
     `C1H`, else `C1HJ0000` (A0.12's rule).
   - `C1` ROM blocks 0-255: every block from Topre's pages exactly as `flash-layout.md` "ROM blocks" maps them
     (identity page for blocks 0-3 and 55, the settings bank for the settings blocks, the small journal's start-up
@@ -110,11 +117,11 @@ python3 firmware/tests/run_tests.py
 Output in `firmware/build/`:
 
 - `ikarosu-rc1.elf`, `.bin` and `.map`.
-- `ikarosu-rc1-0.3.2-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
-  tag `C1HJ####` and version `0A 00 00 05` (A0.05). It also prints the E1 payload.
+- `ikarosu-rc1-0.3.3-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
+  tag `C1HJ####` and version `0A 00 00 06` (A0.06). It also prints the E1 payload.
 
-The build prints the flash and RAM it uses. 0.3.2 (Vial and NKRO, the default): **flash 23,304 of 131,072 bytes
-(17.8 %), RAM 7,492 of 65,536 bytes static** (.data 40, .bss 7,452), main stack 58,044 bytes with a 4,096 reserve.
+The build prints the flash and RAM it uses. 0.3.3 (Vial and NKRO, the default): **flash 23,340 of 131,072 bytes
+(17.8 %), RAM 8,008 of 65,536 bytes static** (.data 40, .bss 7,968), main stack 57,528 bytes with a 4,096 reserve.
 `RC1_VIAL=0`: flash 20,364 (0.3.0 figure), RAM 6,332. The embedded definition is 433 bytes of LZMA (983 bytes of JSON), keyboard
 ID `7391dc15e635249d`. The version string inside the image is
 `ikarosu-rc1|C1HJ|vial|<VERSION>-<commit>` (`typing` when `RC1_VIAL=0`). Override the Topre version with
@@ -129,7 +136,7 @@ Submodules (same commits as ikarosu): `third_party/tinyusb` at `dae3f9a366bfcddb
 
 ## Tests
 
-`tests/run_tests.py` runs six groups of checks (0.3.2: 158 + 112 + 91 C checks plus the Python checks, all passing):
+`tests/run_tests.py` runs six groups of checks (0.3.3: 158 + 148 + 91 C checks plus the Python checks, all passing):
 
 1. **Host core tests** (`tests/host_core_test.c`): the vendor replies (01, 02 with the Topre version, C1 model
    rule, C3, refusals including `C2 191`, E0 on battery / failed write / accepted / repeated), **every row of
@@ -139,7 +146,8 @@ Submodules (same commits as ikarosu): `third_party/tinyusb` at `dae3f9a366bfcddb
    the bank, with their guards; the journal and boot-record format (E0 record `00 01 00 00 ... 00 03 FF`,
    checksum `0xFB`, torn slots, wrap), CRC-16/MCRF4XX and the LED patterns.
 2. **Host keys tests** (`tests/host_keys_test.c`, with `tests/scan_io.h` as a register model of GPIOA/B/C and
-   ADC1): the scan sequence, calibration.md's test vectors, the default keymaps (keys.md 4 with 4.0's changes:
+   ADC1): the scan sequence, calibration.md's test vectors (1-14: A0.12's rules at 4 ms, learner steps at 2 ms,
+   vector 9's span table at both rates, F2-F4 and the actuation bias on a learned span of 2119), the default keymaps (keys.md 4 with 4.0's changes:
    left of A is Ctrl, right Ctrl is a second Fn, the language keys, Fn + 5 / Fn + 0 USB, Fn + ¥ play/pause, Fn +
    A/S/D/F the HHKB media keys), NKRO / boot / consumer reports, the report pipeline and a replayed fast-typing
    sequence with a mid-press dip.

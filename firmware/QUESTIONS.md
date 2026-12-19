@@ -2,13 +2,14 @@
 
 Each entry says where the specs (`docs/spec/`) left a choice open and what the image chose. The conservative
 choice was always the one that keeps the keyboard recoverable through Topre's updater. Entries 1-22 date from the
-bring-up image 0.1.0 (updated where later versions changed them); 23-34 are new in 0.2.0, 35 onwards in 0.3.0.
+bring-up image 0.1.0 (updated where later versions changed them); 23-34 are new in 0.2.0, 35-43 in 0.3.0, 44 onwards
+in 0.3.3.
 
 1. **Voltage range at 80 MHz** (platform.md, REENGINEER.md). A0.12 runs 80 MHz in range 2, which is out of spec.
    *Chosen:* range 1, PLL from MSI 4 MHz (M = 1, N = 40, R = 2), 4 flash wait states, the prefetch and caches as
    at reset, and APB prescalers as A0.12 (/4, /16).
 2. **Topre version reported in `02` and the `.rfb` footer.** *Chosen:* A0.0n (REENGINEER.md "Version A0.0n"): 0.1.0
-   reported A0.01 (`0A 00 00 01`), 0.2.0 reported A0.02, 0.3.0 reported A0.03, 0.3.1 reports A0.04 (`0A 00 00 04`). It is never newer than A0.12, so CONNECT will reinstall stock. The build refuses anything
+   reported A0.01 (`0A 00 00 01`), 0.2.0 reported A0.02, 0.3.0 reported A0.03, 0.3.1 reported A0.04, 0.3.2 reported A0.05, 0.3.3 reports A0.06 (`0A 00 00 06`). It is never newer than A0.12, so CONNECT will reinstall stock. The build refuses anything
    newer than A0.12, or with byte 0 not `0x0A`.
 3. ~~**`02` model bytes when the identity page does not start with `C1HJ`.**~~ Settled by the spec (flash-layout.md
    "Model validity rule"): A0.12 keeps bytes 0-7 when bytes 0-2 are `C1H` and substitutes `C1HJ0000` otherwise.
@@ -74,6 +75,8 @@ bring-up image 0.1.0 (updated where later versions changed them); 23-34 are new 
     two for a release as A0.12; a decision the other way in between restarts the count. The tests run A0.12's own
     1/2 counts against calibration.md's vectors and ours against a replayed fast-typing sequence with a one-pass
     dip mid-press (no double).
+    **Settled (0.3.3):** calibration.md now names these as F2 and F3 ("ikarosu-rc1 feel"): two consecutive samples,
+    2 ms apart, for a press and for a release.
 24. **Scan timing inside a slot** (ec-scan.md open question 1). *Chosen:* 1.0 us from the strobe edge to ADSTART
     (A0.12 runs about 50 instructions there), and cells of one channel 10 us apart (A0.12's pace, about 850
     instructions a cell), so the front end idles as long as on stock. Unverified on hardware: compare `C3` raw values
@@ -143,3 +146,19 @@ bring-up image 0.1.0 (updated where later versions changed them); 23-34 are new 
 43. **Hardware checks after install** (not done here, nothing was sent to a keyboard): that vial.rocks or Vial
     desktop opens the RC1 with no file and shows the layout of vial.md 8.1; that a change survives an unplug; that
     `openrealforce-flash` and CONNECT still see Topre's identity and can reinstall A0.12 with page 99 written.
+
+## New in 0.3.3
+
+44. **Learner-step clock.** calibration.md "Learner step" defines learner steps by sample time. *Chosen:* the time of
+    a pass is its pass number from the scan (`scan_take`) x 2 ms, not SysTick, so it counts passes that were actually
+    scanned. Each key keeps its own due time; its first sample is a learner step and every learner step moves the due
+    time on by exactly 4 ms. With passes every 2 ms this is passes 0, 2, 4, ... A pass the main loop did not take is
+    simply absent.
+45. **Catch-up after a gap.** If a key's samples stop for longer than 4 ms (a pass not taken, an ADC timeout that
+    skips the sample), the due time falls behind, and "exactly 4 ms" plus "at most one learner step per sample" means
+    the following samples are all learner steps until the due time catches up (a brief 2 ms learner rate). *Chosen:*
+    followed as written; the step count over time stays A0.12's. Resetting the due time to the next 4 ms after a gap
+    would also fit the text; the spec could say which.
+46. **Actuation bias API.** B is the firmware constant `CALIB_ACTUATION_BIAS` (42), not in the identity page, block 55
+    or Vial. The tests check vector 14's A0.12 column through `calib_effective_span(span, 0)`; the image itself has no
+    way to change B.

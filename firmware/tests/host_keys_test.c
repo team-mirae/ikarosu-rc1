@@ -162,10 +162,35 @@ static void test_scan(void)
 
 static uint8_t KEY_A, KEY_S, KEY_D, KEY_F, KEY_G, KEY_ESC;
 
+/* Sample times per key (ms). calibration.md vectors 1-7 are counted in learner steps (A0.12: one sample every 4 ms,
+ * every sample a learner step); vectors 8-14 are timed for our 2 ms pass. */
+static uint32_t s_t[KEY_COUNT];
+
+static void cal_init(void)
+{
+    calib_init(&CALIB_DEFAULT_PARAMS);
+    memset(s_t, 0, sizeof s_t);
+}
+
+static bool s4(uint8_t key, uint16_t raw) /* A0.12's pace: every sample is a learner step */
+{
+    bool edge = calib_sample(key, raw, s_t[key]);
+    s_t[key] += 4u;
+    return edge;
+}
+
+static bool s2(uint8_t key, uint16_t raw) /* our pace: every second sample is a learner step */
+{
+    bool edge = calib_sample(key, raw, s_t[key]);
+    s_t[key] += 2u;
+    return edge;
+}
+
+/* 31 learner steps at `rest`: rest snaps to it, low-run and drift-run 0. The key's next sample is a learner step. */
 static void settle(uint8_t key, uint16_t rest)
 {
     for (unsigned i = 0; i < 31; i++) {
-        calib_sample(key, rest);
+        s4(key, rest);
     }
 }
 
@@ -176,16 +201,52 @@ static void be16(const uint8_t *p, uint16_t *w, unsigned n)
     }
 }
 
+/* Vector 9's stroke: rest level, bottom-out overshoot, held at the bottom, released. */
+static uint16_t v9_raw(unsigned t) { return t < 8 ? 850 : t < 40 ? 3100 : t < 240 ? 3000 : 850; }
+
+static const struct {
+    uint16_t t, span;
+} V9[] = {{0, 1400},    {8, 1825},    {10, 1825},   {12, 2037},   {16, 2143},   {20, 2196},   {24, 2223},
+          {28, 2236},   {32, 2236},   {36, 2236},   {40, 2235},   {42, 2235},   {44, 2234},   {100, 2220},
+          {140, 2210},  {172, 2202},  {200, 2195},  {236, 2186},  {240, 2186},  {300, 2186},  {400, 2186}};
+
+/* Vector 9 at a pass of `step` ms (2: ours, 4: A0.12): the span at every listed t that is a sample time. */
+static void vector9(unsigned step, const char *who)
+{
+    uint8_t k = KEY_S;
+    cal_init();
+    settle(k, 850);
+    uint32_t base = s_t[k];
+    bool ok = true, rest_ok = true;
+    unsigned checked = 0;
+    for (unsigned t = 0; t <= 400; t += step) {
+        calib_sample(k, v9_raw(t), base + t);
+        rest_ok &= calib_key(k)->rest == 850;
+        for (unsigned i = 0; i < sizeof V9 / sizeof V9[0]; i++) {
+            if (V9[i].t == t) {
+                checked++;
+                if (calib_key(k)->span != V9[i].span) {
+                    ok = false;
+                    printf("  vector 9 (%s): t = %u: span %u, expected %u\n", who, t, calib_key(k)->span, V9[i].span);
+                }
+            }
+        }
+    }
+    CHECK(ok && checked >= 19, "vector 9: span table, %s (%u points)", who, checked);
+    CHECK(rest_ok, "vector 9: rest stays 850, %s", who);
+}
+
 static void test_calib(void)
 {
     uint8_t k = KEY_A;
-    calib_init(&CALIB_DEFAULT_PARAMS);
+    cal_init();
     CHECK(calib_key(k)->rest == 1500 && calib_key(k)->span == 1400 && calib_active_map() == 2, "start-up values");
+    CHECK(CALIB_LEARNER_STEP_MS == 4u && CALIB_ACTUATION_BIAS == 42u, "learner step 4 ms, actuation bias 42");
 
-    /* 1. start-up */
+    /* 1. start-up, in learner steps */
     bool ok = true;
     for (unsigned n = 1; n <= 31; n++) {
-        calib_sample(k, 850);
+        s4(k, 850);
         uint16_t r = calib_key(k)->rest;
         if (n <= 5) {
             ok &= r == 1500;
@@ -203,24 +264,24 @@ static void test_calib(void)
     CHECK(ok, "vector 1: rest 1500 x5, 1499 @6, 1475 @30, 850 @31");
 
     /* 2. slow upward drift */
-    calib_init(&CALIB_DEFAULT_PARAMS);
+    cal_init();
     settle(k, 850);
     ok = true;
     for (unsigned n = 1; n <= 84; n++) {
-        calib_sample(k, 880);
+        s4(k, 880);
         ok &= calib_key(k)->rest == (n < 84 ? 850 : 851);
     }
-    CHECK(ok, "vector 2: raw 880 moves rest to 851 on the 84th sample");
-    calib_init(&CALIB_DEFAULT_PARAMS);
+    CHECK(ok, "vector 2: raw 880 moves rest to 851 on the 84th learner step");
+    cal_init();
     settle(k, 850);
     for (unsigned n = 0; n < 1000; n++) {
-        calib_sample(k, 860);
+        s2(k, 860);
     }
     CHECK(calib_key(k)->rest == 850, "vector 2: raw 860 never moves rest");
-    calib_init(&CALIB_DEFAULT_PARAMS);
+    cal_init();
     settle(k, 850);
     for (unsigned n = 0; n < 1000; n++) {
-        calib_sample(k, 1400);
+        s2(k, 1400);
     }
     CHECK(calib_key(k)->rest == 850, "vector 2: raw 1400 never moves rest");
 
@@ -230,73 +291,84 @@ static void test_calib(void)
           "depth-to-delta for span 1400: 769, 279, 525, 1050");
 
     /* 3. threshold, with A0.12's confirmation (press 1, release 2) */
-    calib_init(&CALIB_DEFAULT_PARAMS);
+    cal_init();
     calib_set_confirm(1, 2);
     settle(k, 850);
     CHECK(calib_threshold(k) == 769, "stock APC3 threshold 769");
-    calib_sample(k, 1639);
+    s4(k, 1639);
     CHECK(calib_key(k)->state == 0, "vector 3: 1639 released");
-    CHECK(calib_sample(k, 1640) && calib_key(k)->state == 1, "vector 3: 1640 pressed (A0.12: first sample)");
-    CHECK(!calib_sample(k, 1600) && calib_key(k)->state == 1, "vector 3: 1600 still pressed");
-    CHECK(!calib_sample(k, 1598) && calib_key(k)->state == 1, "vector 3: 1598 once: still pressed");
-    CHECK(calib_sample(k, 1598) && calib_key(k)->state == 0, "vector 3: 1598 twice: released");
+    CHECK(s4(k, 1640) && calib_key(k)->state == 1, "vector 3: 1640 pressed (A0.12: first sample)");
+    CHECK(!s4(k, 1600) && calib_key(k)->state == 1, "vector 3: 1600 still pressed");
+    CHECK(!s4(k, 1598) && calib_key(k)->state == 1, "vector 3: 1598 once: still pressed");
+    CHECK(s4(k, 1598) && calib_key(k)->state == 0, "vector 3: 1598 twice: released");
     /* release confirmation: a pressed decision in between cancels the pending release */
-    calib_sample(k, 1700);
-    calib_sample(k, 1500);
-    calib_sample(k, 1700);
-    calib_sample(k, 1500);
+    s4(k, 1700);
+    s4(k, 1500);
+    s4(k, 1700);
+    s4(k, 1500);
     CHECK(calib_key(k)->state == 1, "a pressed sample between two released ones cancels the release");
 
-    /* ours: press confirmation 2 */
-    calib_init(&CALIB_DEFAULT_PARAMS);
+    /* ours: press confirmation 2, at 2 ms */
+    cal_init();
     settle(k, 850);
-    CHECK(!calib_sample(k, 1640) && calib_key(k)->state == 0, "ours: 1640 once: not yet pressed");
-    CHECK(calib_sample(k, 1640) && calib_key(k)->state == 1, "ours: 1640 twice: pressed");
-    calib_sample(k, 850);
-    calib_sample(k, 1640); /* pressed, then a released sample: the pending release count restarts */
+    CHECK(!s2(k, 1640) && calib_key(k)->state == 0, "ours: 1640 once: not yet pressed");
+    CHECK(s2(k, 1640) && calib_key(k)->state == 1, "ours: 1640 twice: pressed");
+    s2(k, 850);
+    s2(k, 1640); /* pressed, then a released sample: the pending release count restarts */
     CHECK(calib_key(k)->state == 1, "ours: one released sample does not release");
-    calib_sample(k, 850);
-    calib_sample(k, 1640); /* one pressed sample while released: nothing */
-    calib_sample(k, 850);
-    calib_sample(k, 850);
+    s2(k, 850);
+    s2(k, 1640); /* one pressed sample while released: nothing */
+    s2(k, 850);
+    s2(k, 850);
     CHECK(calib_key(k)->state == 0, "ours: released after two, a one-sample spike does not press");
 
     /* 4. APC switch */
-    calib_init(&CALIB_DEFAULT_PARAMS);
+    cal_init();
     calib_set_confirm(1, 2);
     settle(k, 850);
     calib_set_active_map(1);
-    calib_sample(k, 1395);
+    s4(k, 1395);
     CHECK(calib_key(k)->state == 0, "vector 4: APC2 1395 released");
-    calib_sample(k, 1396);
+    s4(k, 1396);
     CHECK(calib_key(k)->state == 1, "vector 4: APC2 1396 pressed");
     calib_set_active_map(7);
     CHECK(calib_active_map() == 1, "an active map above 3 is ignored");
 
-    /* 5. span growth */
-    calib_init(&CALIB_DEFAULT_PARAMS);
+    /* 5. span growth, per learner step */
+    cal_init();
     settle(k, 850);
-    calib_sample(k, 2400);
+    s4(k, 2400);
     uint16_t s1 = calib_key(k)->span;
-    calib_sample(k, 2400);
-    uint16_t s2 = calib_key(k)->span;
-    calib_sample(k, 2400);
+    s4(k, 2400);
+    uint16_t sp2 = calib_key(k)->span;
+    s4(k, 2400);
     uint16_t s3 = calib_key(k)->span;
-    CHECK(s1 == 1475 && s2 == 1512 && s3 == 1531, "vector 5: span 1475, 1512, 1531 (got %u %u %u)", s1, s2, s3);
+    CHECK(s1 == 1475 && sp2 == 1512 && s3 == 1531, "vector 5: span 1475, 1512, 1531 (got %u %u %u)", s1, sp2, s3);
+    /* the same at 2 ms: one step per two samples */
+    cal_init();
+    settle(k, 850);
+    uint16_t g[6];
+    for (unsigned i = 0; i < 6; i++) {
+        s2(k, 2400);
+        g[i] = calib_key(k)->span;
+    }
+    CHECK(g[0] == 1475 && g[1] == 1475 && g[2] == 1512 && g[3] == 1512 && g[4] == 1531 && g[5] == 1531,
+          "vector 5 at 2 ms: 1475 1475 1512 1512 1531 1531 (got %u %u %u %u %u %u)", g[0], g[1], g[2], g[3], g[4],
+          g[5]);
 
     /* 6. span cap */
-    calib_init(&CALIB_DEFAULT_PARAMS);
+    cal_init();
     settle(k, 850);
-    calib_sample(k, 4095);
+    s4(k, 4095);
     s1 = calib_key(k)->span;
-    calib_sample(k, 4095);
-    s2 = calib_key(k)->span;
-    CHECK(s1 == 2322 && s2 == 2350, "vector 6: span 2322, then capped 2350 (got %u %u)", s1, s2);
+    s4(k, 4095);
+    sp2 = calib_key(k)->span;
+    CHECK(s1 == 2322 && sp2 == 2350, "vector 6: span 2322, then capped 2350 (got %u %u)", s1, sp2);
 
     /* 7. C3 shape */
-    calib_init(&CALIB_DEFAULT_PARAMS);
+    cal_init();
     settle(KEY_ESC, 900);
-    calib_sample(KEY_ESC, 905);
+    s2(KEY_ESC, 905);
     uint8_t blk[24];
     uint16_t w[12];
     calib_c3_block(KEY_ESC, blk);
@@ -314,10 +386,183 @@ static void test_calib(void)
     be16(blk, w, 12);
     ok = w[0] == 0 && w[1] == 0 && w[2] == 1500 && w[3] == 1400 && w[4] == 280 && w[11] == 1260;
     CHECK(ok, "vector 7: unpopulated key %u: 0, 0, 1500, 1400, 280..1260", unused);
-    calib_sample(KEY_ESC, 1800);
-    calib_sample(KEY_ESC, 1800);
+    s2(KEY_ESC, 1800);
+    s2(KEY_ESC, 1800);
     calib_c3_block(KEY_ESC, blk);
     CHECK(blk[0] == 1 && blk[1] == 0, "C3 word 0: pressed = 0x0100 (rapid trigger off)");
+
+    /* 8. learner timing at 2 ms: start-up snap at t = 120, drift at t = 332 */
+    cal_init();
+    ok = true;
+    for (unsigned t = 0; t <= 200; t += 2) {
+        calib_sample(k, 850, t);
+        uint16_t r = calib_key(k)->rest;
+        if (t <= 18) {
+            ok &= r == 1500;
+        } else if (t == 20 || t == 22) {
+            ok &= r == 1499;
+        } else if (t == 116 || t == 118) {
+            ok &= r == 1475;
+        } else if (t >= 120) {
+            ok &= r == 850;
+        }
+        if (t == 60) {
+            ok &= r != 850; /* 0.3.2 snapped here */
+        }
+    }
+    CHECK(ok, "vector 8: rest 1500 to t = 18, 1499 from 20, 1475 at 116 and 118, 850 from 120");
+    cal_init();
+    settle(k, 850);
+    uint32_t base = s_t[k];
+    ok = true;
+    for (unsigned t = 0; t <= 400; t += 2) {
+        calib_sample(k, 880, base + t);
+        ok &= calib_key(k)->rest == (t < 332 ? 850 : 851);
+    }
+    CHECK(ok, "vector 8: drift at 2 ms: rest 851 from t = 332 (got %u)", calib_key(k)->rest);
+
+    /* 9. the same stroke gives the same span at 2 ms and at A0.12's 4 ms */
+    vector9(2, "2 ms");
+    vector9(4, "4 ms (A0.12)");
+
+    /* 10. a sample between learner steps does not train */
+    for (unsigned at = 6; at <= 8; at += 2) {
+        cal_init();
+        settle(k, 850);
+        base = s_t[k];
+        bool pressed = false, span_ok = true;
+        for (unsigned t = 0; t <= 40; t += 2) {
+            calib_sample(k, t == at ? 2850 : 850, base + t);
+            pressed |= calib_key(k)->state != 0;
+            span_ok &= calib_key(k)->span == ((at == 8 && t >= 8) ? 1700 : 1400);
+        }
+        CHECK(span_ok, "vector 10: one sample of 2850 at t = %u: span %s (got %u)", at, at == 6 ? "stays 1400" : "1700",
+              calib_key(k)->span);
+        CHECK(!pressed, "vector 10: one sample of 2850 at t = %u is not reported (F2)", at);
+    }
+    cal_init();
+    calib_set_confirm(1, 2);
+    settle(k, 850);
+    base = s_t[k];
+    int t_press = -1, t_release = -1;
+    for (unsigned t = 0; t <= 40; t += 4) {
+        if (calib_sample(k, t == 8 ? 2850 : 850, base + t)) {
+            *(calib_key(k)->state ? &t_press : &t_release) = (int)t;
+        }
+    }
+    CHECK(t_press == 8 && t_release == 16 && calib_key(k)->span == 1700,
+          "vector 10, A0.12 at 4 ms: press at t = 8, release at 16, span 1700 (got %d %d %u)", t_press, t_release,
+          calib_key(k)->span);
+
+    /* 11-13. F2 and F3 on rest 850, span 1400, APC 3.0 mm: thr 1050, press raw >= 1921, release raw <= 1879 */
+    cal_init();
+    settle(k, 850);
+    calib_set_active_map(3);
+    CHECK(calib_threshold(k) == 1050, "vector 11: APC 3.0 mm, s_eff 1400: thr 1050 (got %u)", calib_threshold(k));
+    CHECK(!s2(k, 1900) && calib_key(k)->state == 0 && !calib_key(k)->decided, "vector 11a: t = 0: 1900 released");
+    CHECK(!s2(k, 1921) && calib_key(k)->decided && calib_key(k)->state == 0,
+          "vector 11a: t = 2: 1921 decided pressed, state still released");
+    CHECK(s2(k, 1921) && calib_key(k)->state == 1, "vector 11a: t = 4: 1921 again: state pressed");
+
+    cal_init();
+    settle(k, 850);
+    calib_set_active_map(3);
+    CHECK(!s2(k, 1950) && calib_key(k)->decided && calib_key(k)->state == 0, "vector 11b: t = 0: 1950 decided pressed");
+    CHECK(!s2(k, 1870) && !calib_key(k)->decided && calib_key(k)->state == 0, "vector 11b: t = 2: 1870 released");
+    s2(k, 1870);
+    s2(k, 1870);
+    CHECK(calib_key(k)->state == 0, "vector 11b: the state never becomes pressed");
+
+    cal_init();
+    settle(k, 850);
+    calib_set_active_map(3);
+    s2(k, 1950);
+    CHECK(s2(k, 1900) && calib_key(k)->decided && calib_key(k)->state == 1,
+          "vector 12: 1950 then 1900 (between the lines): decision stays pressed, state pressed at t = 2");
+
+    cal_init();
+    settle(k, 850);
+    calib_set_active_map(3);
+    s2(k, 1950);
+    s2(k, 1950);
+    CHECK(calib_key(k)->state == 1, "vector 13: state pressed");
+    CHECK(!s2(k, 1879) && !calib_key(k)->decided && calib_key(k)->state == 1, "vector 13: t = 0: 1879 decided released");
+    CHECK(s2(k, 1900) && !calib_key(k)->decided && calib_key(k)->state == 0,
+          "vector 13: t = 2: 1900 (between the lines): decision stays released, state released");
+    s2(k, 1950);
+    s2(k, 1950);
+    CHECK(calib_key(k)->state == 1, "vector 13: pressed again");
+    s2(k, 1870);
+    CHECK(!s2(k, 1950) && calib_key(k)->state == 1 && calib_key(k)->run == 0,
+          "vector 13: 1870 then 1950: the count restarts, state stays pressed");
+    CHECK(!s2(k, 1870) && calib_key(k)->state == 1, "vector 13: one more released sample: still pressed");
+
+    /* 14. F4, actuation bias: s_eff and thr at 3.0 / 2.2 / 1.5 / 0.8 mm (A0.12's thr with B = 0) */
+    static const uint16_t DEPTHS[4] = {300, 220, 150, 80};
+    static const struct {
+        uint16_t span, s_eff, thr[4], a012[4];
+    } V14[] = {
+        {1400, 1400, {1050, 769, 525, 279}, {1050, 769, 525, 279}},
+        {1461, 1400, {1050, 769, 525, 279}, {1095, 803, 547, 292}},
+        {1462, 1401, {1050, 770, 525, 280}, {1096, 804, 548, 292}},
+        {1800, 1725, {1293, 948, 646, 344}, {1350, 989, 675, 359}},
+        {2119, 2031, {1523, 1117, 761, 406}, {1589, 1165, 794, 423}},
+        {2156, 2066, {1549, 1136, 774, 413}, {1617, 1185, 808, 431}},
+        {2350, 2252, {1689, 1238, 844, 450}, {1762, 1292, 881, 469}},
+    };
+    cal_init();
+    ok = true;
+    for (unsigned r = 0; r < sizeof V14 / sizeof V14[0]; r++) {
+        uint16_t se = calib_effective_span(V14[r].span, CALIB_ACTUATION_BIAS);
+        bool row = se == V14[r].s_eff && calib_effective_span(V14[r].span, 0) == V14[r].span;
+        for (unsigned i = 0; i < 4; i++) {
+            row &= calib_depth_to_delta(DEPTHS[i], se) == V14[r].thr[i];
+            row &= calib_depth_to_delta(DEPTHS[i], calib_effective_span(V14[r].span, 0)) == V14[r].a012[i];
+        }
+        if (!row) {
+            printf("  vector 14: span %u: s_eff %u\n", V14[r].span, se);
+        }
+        ok &= row;
+    }
+    CHECK(ok, "vector 14: s_eff and thr for every row, B = 0 gives A0.12's");
+
+    /* 14 on a real key: learn span 2119 (bottom out, then hold at d = 2150 and d = 2100 until the shrink stops). */
+    cal_init();
+    settle(k, 850);
+    calib_set_active_map(3);
+    for (unsigned i = 0; i < 20; i++) {
+        s2(k, 3100);
+    }
+    for (unsigned i = 0; i < 200; i++) {
+        s2(k, 3000); /* d = 2150: shrinks to 2169 (vector 9) */
+    }
+    for (unsigned i = 0; i < 200; i++) {
+        s2(k, 2950); /* d = 2100: shrinks to 2119, where d > span - P3 */
+    }
+    for (unsigned i = 0; i < 4; i++) {
+        s2(k, 850);
+    }
+    CHECK(calib_key(k)->span == 2119 && calib_key(k)->rest == 850 && calib_key(k)->state == 0,
+          "vector 14: learned span 2119, rest 850, released (got %u %u %u)", calib_key(k)->span, calib_key(k)->rest,
+          calib_key(k)->state);
+    CHECK(calib_threshold(k) == 1523, "vector 14: span 2119 -> s_eff 2031, thr 1523 (got %u)", calib_threshold(k));
+    s2(k, 2393);
+    s2(k, 2393);
+    s2(k, 2393);
+    CHECK(calib_key(k)->state == 0, "vector 14: raw 2393 is below the press line");
+    s2(k, 2394);
+    s2(k, 2394);
+    CHECK(calib_key(k)->state == 1, "vector 14: press line raw 2394 (A0.12: 2460)");
+    s2(k, 2353);
+    s2(k, 2353);
+    s2(k, 2353);
+    CHECK(calib_key(k)->state == 1, "vector 14: raw 2353 is above the release line");
+    s2(k, 2352);
+    s2(k, 2352);
+    CHECK(calib_key(k)->state == 0, "vector 14: release line raw 2352 (A0.12: 2418)");
+    calib_c3_block(k, blk);
+    be16(blk, w, 12);
+    CHECK(w[3] == 2119 && calib_key(k)->span == 2119, "vector 14: C3 word 3 and the learners keep the learned span");
 }
 
 /* ---- keys and reports ----------------------------------------------------------------------------------------- */
@@ -618,9 +863,11 @@ static void host_drain(void)
     }
 }
 
-static void pass(void)
+static uint32_t s_pass_no;
+
+static void pass(void) /* one 2 ms pass */
 {
-    calib_pass(s_raw, edge_to_keys);
+    calib_pass(s_raw, s_pass_no++ * 2u, edge_to_keys);
     host_drain();
 }
 
@@ -633,9 +880,10 @@ static void test_fast_typing(void)
     for (unsigned i = 0; i < MATRIX_CELLS; i++) {
         s_raw[i] = 850;
     }
-    for (unsigned p = 0; p < 40; p++) {
+    for (unsigned p = 0; p < 64; p++) { /* rest snaps on the 31st learner step: pass 60 (t = 120 ms) */
         pass();
     }
+    CHECK(calib_key(KEY_A)->rest == 850 && calib_key(KEY_G)->rest == 850, "replay: rest settled after 64 passes");
     memset(s_presses, 0, sizeof s_presses);
     memset(s_prev, 0, sizeof s_prev);
     s_prev[0] = 1;
