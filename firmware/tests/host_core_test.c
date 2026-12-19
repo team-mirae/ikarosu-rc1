@@ -296,15 +296,10 @@ static void test_led(void)
     CHECK(led_pattern(LED_WAIT_HOST, 0) == (LED_R | LED_B) && led_pattern(LED_WAIT_HOST, 250) == 0 &&
               led_pattern(LED_WAIT_HOST, 499) == 0 && led_pattern(LED_WAIT_HOST, 500) == (LED_R | LED_B),
           "waiting for host: magenta 250 ms on / 250 ms off");
-    CHECK(led_pattern(LED_RUNNING, 0) == LED_G && led_pattern(LED_RUNNING, 99) == LED_G &&
-              led_pattern(LED_RUNNING, 100) == 0 && led_pattern(LED_RUNNING, 200) == LED_B &&
-              led_pattern(LED_RUNNING, 300) == 0 && led_pattern(LED_RUNNING, 400) == LED_B &&
-              led_pattern(LED_RUNNING, 499) == LED_B && led_pattern(LED_RUNNING, 500) == 0 &&
-              led_pattern(LED_RUNNING, 1000) == 0 && led_pattern(LED_RUNNING, 1999) == 0 &&
-              led_pattern(LED_RUNNING, 2000) == LED_G,
-          "running 0.2.0: green 100 ms, then blue 100 ms twice, every 2 s");
     CHECK(led_pattern(LED_HANDOFF, 12345) == (LED_R | LED_G | LED_B), "hand-off: white");
-    CHECK(led_pattern(LED_OFF, 0) == 0, "off");
+    CHECK(led_pattern(LED_OFF, 0) == 0 && led_pattern(LED_OFF, 100) == 0 && led_pattern(LED_OFF, 2000) == 0 &&
+              led_pattern(LED_OFF, 12345) == 0,
+          "off (also configured and running: no heartbeat)");
 }
 
 /* ---- flash-layout.md "ROM block vectors" (emulated A0.12, all 192 blocks) ------------------------------------- */

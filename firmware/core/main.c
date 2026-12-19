@@ -1,5 +1,5 @@
 /*
- * ikarosu-rc1 0.3.0, "Vial without a definition file" (firmware/README.md): a super-loop, no RTOS.
+ * ikarosu-rc1 0.3.1, "Vial without a definition file" (firmware/README.md): a super-loop, no RTOS.
  *
  * On USB power (PC6 low): power-up rail sequence, 80 MHz in voltage range 1, USB with A0.12's descriptors (NKRO
  * build: interface 1 offset 31 = 02), the EC scan (one pass every 2 ms in TIM7's interrupt), calibration and edge
@@ -161,9 +161,7 @@ int main(void)
             want = LED_HANDOFF;
         } else {
             switch (usb_app_link()) {
-            case USB_LINK_CONFIGURED:
-                want = LED_RUNNING;
-                break;
+            case USB_LINK_CONFIGURED: /* indicators.md 5: nothing shown once configured */
             case USB_LINK_SUSPENDED:
                 want = LED_OFF;
                 break;

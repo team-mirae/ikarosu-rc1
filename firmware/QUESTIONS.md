@@ -8,7 +8,7 @@ bring-up image 0.1.0 (updated where later versions changed them); 23-34 are new 
    *Chosen:* range 1, PLL from MSI 4 MHz (M = 1, N = 40, R = 2), 4 flash wait states, the prefetch and caches as
    at reset, and APB prescalers as A0.12 (/4, /16).
 2. **Topre version reported in `02` and the `.rfb` footer.** *Chosen:* A0.0n (REENGINEER.md "Version A0.0n"): 0.1.0
-   reported A0.01 (`0A 00 00 01`), 0.2.0 reported A0.02, 0.3.0 reports A0.03 (`0A 00 00 03`). It is never newer than A0.12, so CONNECT will reinstall stock. The build refuses anything
+   reported A0.01 (`0A 00 00 01`), 0.2.0 reported A0.02, 0.3.0 reported A0.03, 0.3.1 reports A0.04 (`0A 00 00 04`). It is never newer than A0.12, so CONNECT will reinstall stock. The build refuses anything
    newer than A0.12, or with byte 0 not `0x0A`.
 3. ~~**`02` model bytes when the identity page does not start with `C1HJ`.**~~ Settled by the spec (flash-layout.md
    "Model validity rule"): A0.12 keeps bytes 0-7 when bytes 0-2 are `C1H` and substitutes `C1HJ0000` otherwise.
@@ -108,6 +108,8 @@ bring-up image 0.1.0 (updated where later versions changed them); 23-34 are new 
 33. **LED pattern for 0.2.0** (indicators.md, software PWM is free for us). *Chosen:* plain on/off: green 100 ms,
     then blue 100 ms twice with 100 ms gaps, every 2 s, shown between scan slots. Magenta 2 Hz (waiting for the host)
     and solid white (hand-off) are kept from 0.1.0.
+    **Superseded (0.3.1):** indicators.md's 2026-12-20 decision is no running heartbeat; the configured state shows
+    nothing (LED fully off). Only the magenta and white patterns of this entry remain.
 34. **`C1` blocks with both settings banks invalid.** flash-layout.md's rule: bank-derived bytes read as zeros
     (A0.12 would show its factory defaults, which we do not reproduce). Block 190 shows A0.12's start-up view at
     once (A0.12 shows the stored bytes for its first ~5 s). Both followed as written.
