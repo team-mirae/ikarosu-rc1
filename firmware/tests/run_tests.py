@@ -30,21 +30,35 @@ def check(cond, msg):
         print("FAIL", msg)
 
 
+# name: (sources relative to firmware/, extra defines). Include path: tests/, core/, vial/, usb/, and the
+# generated vial_definition.h.
 C_TESTS = {
-    "host_core_test": ("vendor.c", "topre.c", "calib.c", "matrix.c", "journal.c", "crc16.c", "led.c"),
-    "host_keys_test": ("scan_seq.c", "matrix.c", "calib.c", "keymap.c", "keys.c", "report.c"),
+    "host_core_test": (("core/vendor.c", "core/topre.c", "core/calib.c", "core/matrix.c", "core/journal.c",
+                        "core/crc16.c", "core/led.c"), ()),
+    "host_keys_test": (("core/scan_seq.c", "core/matrix.c", "core/calib.c", "core/keymap.c", "core/keys.c",
+                        "core/report.c"), ()),
+    "host_vial_test": (("core/keymap.c", "core/matrix.c", "vial/vial.c", "vial/vial_store.c",
+                        "usb/usb_descriptors.c"), ("RC1_NKRO=1", "RC1_VIAL=1")),
 }
 
 
 def host_c_tests():
     cc = os.environ.get("CC", "cc")
-    for name, core in C_TESTS.items():
-        srcs = [os.path.join(HERE, name + ".c")] + [os.path.join(FW, "core", f) for f in core]
+    for name, (files, defines) in C_TESTS.items():
+        srcs = [os.path.join(HERE, name + ".c")] + [os.path.join(FW, f) for f in files]
         with tempfile.TemporaryDirectory() as tmp:
             exe = os.path.join(tmp, name)
+            gen = subprocess.run([sys.executable, os.path.join(FW, "vial", "gen_vial_definition.py"),
+                                  os.path.join(FW, "vial", "vial.json"), os.path.join(tmp, "vial_definition.h")],
+                                 capture_output=True, text=True)
+            if gen.returncode:
+                print(gen.stdout, gen.stderr)
+                check(False, f"{name}: vial definition generation failed")
+                continue
             # tests/ first: its scan_io.h is the register model standing in for platform/scan_io.h
             cmd = [cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + HERE,
-                   "-I" + os.path.join(FW, "core"), *srcs, "-o", exe]
+                   *("-I" + os.path.join(FW, d) for d in ("core", "vial", "usb")), "-I" + tmp,
+                   *("-D" + d for d in defines), *srcs, "-o", exe]
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode:
                 print(r.stdout, r.stderr)
@@ -134,8 +148,34 @@ def build_tests():
     print("build checks done")
 
 
+def vial_definition_tests():
+    """vial.md 8: the embedded definition decompresses to vial.json, its ID is the MD5's first 8 bytes."""
+    import hashlib, json, lzma, re
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "vial_definition.h")
+        subprocess.run([sys.executable, os.path.join(FW, "vial", "gen_vial_definition.py"),
+                        os.path.join(FW, "vial", "vial.json"), out], check=True, capture_output=True)
+        text = open(out).read()
+    body = text[text.index("VIAL_DEFINITION[") :]
+    blob = bytes(int(x, 16) for x in re.findall(r"0x([0-9a-fA-F]{2})", body[: body.index("};")]))
+    size = int(re.search(r"VIAL_DEFINITION_SIZE\s+(\d+)u?", text).group(1))
+    idb = text[text.index("VIAL_KEYBOARD_ID[") :]
+    kid = bytes(int(x, 16) for x in re.findall(r"0x([0-9a-fA-F]{2})", idb[: idb.index("};")]))
+    src = json.load(open(os.path.join(FW, "vial", "vial.json"), encoding="utf-8"))
+    compact = json.dumps(src, separators=(",", ":"), ensure_ascii=False).encode()
+    check(len(blob) == size, f"definition: {len(blob)} bytes = VIAL_DEFINITION_SIZE {size}")
+    check(size <= 2048, f"definition {size} bytes within the 2 KiB budget")
+    check(json.loads(lzma.decompress(blob, format=lzma.FORMAT_ALONE)) == src, "definition decompresses to vial.json")
+    check(kid == hashlib.md5(compact).digest()[:8], f"keyboard ID {kid.hex()} = MD5(compact JSON)[:8]")
+    check(src["matrix"] == {"rows": 8, "cols": 16}, "matrix 8 x 16")
+    check([c["shortName"] for c in src.get("customKeycodes", [])] == ["ANSI", "USB"],
+          "customKeycodes: 7E00 ANSI, 7E01 USB (vial.md 8.3)")
+    print(f"vial definition: {size} bytes, keyboard ID {kid.hex()}")
+
+
 def main():
     host_c_tests()
+    vial_definition_tests()
     packer_tests()
     build_tests()
     print("ALL PASSED" if not failures else f"{len(failures)} FAILED")

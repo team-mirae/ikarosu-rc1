@@ -4,8 +4,8 @@ cmake_minimum_required(VERSION 3.20)
 project(ikarosu_rc1_fw C ASM)
 
 set(RC1_VERSION "" CACHE STRING "Version: firmware/VERSION, then -<commit> (build.sh)")
-# Topre version bytes for 02 and the .rfb footer (REENGINEER.md "Version A0.0n"): 0A 00 00 02 = A0.02.
-set(RC1_TOPRE_VERSION "0x0A000002" CACHE STRING "Topre version word, 0x0A0000xx, at most 0x0A000102 (A0.12)")
+# Topre version bytes for 02 and the .rfb footer (REENGINEER.md "Version A0.0n"): 0A 00 00 03 = A0.03.
+set(RC1_TOPRE_VERSION "0x0A000003" CACHE STRING "Topre version word, 0x0A0000xx, at most 0x0A000102 (A0.12)")
 if(RC1_VERSION STREQUAL "")
   file(STRINGS ${CMAKE_SOURCE_DIR}/VERSION _v LIMIT_COUNT 1)
   set(RC1_VERSION "${_v}-dev")
@@ -20,15 +20,34 @@ endif()
 # usb.md 5: ON = feature 1 (interface 1 offset 31 = 02, NKRO reports in report protocol); OFF = RC1_STOCK_DESCRIPTORS
 # (byte-identical to A0.12, keys as boot-format reports on interface 0 in both protocols).
 option(RC1_NKRO "NKRO (feature 1)" ON)
+# ON = feature 2 (usb.md 5, vial.md): interface 4, serial string "vial:f64c2b3c", the Vial channel and the Vial store
+# in flash page 99. Needs RC1_NKRO.
+option(RC1_VIAL "Vial without a definition file (feature 2)" ON)
 if(RC1_NKRO)
   set(RC1_USB_DEF RC1_NKRO=1)
 else()
   set(RC1_USB_DEF RC1_STOCK_DESCRIPTORS=1)
 endif()
+if(RC1_VIAL)
+  if(NOT RC1_NKRO)
+    message(FATAL_ERROR "RC1_VIAL needs RC1_NKRO (usb.md 5)")
+  endif()
+  list(APPEND RC1_USB_DEF RC1_VIAL=1)
+endif()
 
 set(GEN_DIR ${CMAKE_BINARY_DIR}/generated)
 file(WRITE ${GEN_DIR}/rc1_version.h.tmp "#define RC1_VERSION_STRING \"${RC1_VERSION}\"\n")
 configure_file(${GEN_DIR}/rc1_version.h.tmp ${GEN_DIR}/rc1_version.h COPYONLY)
+
+# vial.md 8: the embedded definition, generated at build time from vial/vial.json (as ikarosu's generator).
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_custom_command(
+  OUTPUT ${GEN_DIR}/vial_definition.h
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/vial/gen_vial_definition.py
+          ${CMAKE_SOURCE_DIR}/vial/vial.json ${GEN_DIR}/vial_definition.h
+  DEPENDS ${CMAKE_SOURCE_DIR}/vial/vial.json ${CMAKE_SOURCE_DIR}/vial/gen_vial_definition.py
+  VERBATIM)
+add_custom_target(vial_definition DEPENDS ${GEN_DIR}/vial_definition.h)
 
 set(LDSCRIPT ${CMAKE_SOURCE_DIR}/platform/rc1.ld)
 set(TUSB ${CMAKE_SOURCE_DIR}/third_party/tinyusb/src)
@@ -62,6 +81,10 @@ set(USB_SRC
   usb/usb_app.c
   usb/usb_descriptors.c
 )
+set(VIAL_SRC)
+if(RC1_VIAL)
+  set(VIAL_SRC vial/vial.c vial/vial_store.c)
+endif()
 # FreeRTOS-Kernel is a submodule (as ikarosu) but not built: the image is a super-loop.
 set(TUSB_SRC
   ${TUSB}/tusb.c
@@ -71,8 +94,9 @@ set(TUSB_SRC
   ${TUSB}/portable/st/stm32_fsdev/fsdev_common.c
 )
 
-add_executable(ikarosu-rc1.elf ${PLATFORM_SRC} ${LIBC_SRC} ${CORE_SRC} ${USB_SRC} ${TUSB_SRC})
-target_include_directories(ikarosu-rc1.elf PRIVATE platform core usb ${GEN_DIR} ${TUSB})
+add_executable(ikarosu-rc1.elf ${PLATFORM_SRC} ${LIBC_SRC} ${CORE_SRC} ${USB_SRC} ${VIAL_SRC} ${TUSB_SRC})
+add_dependencies(ikarosu-rc1.elf vial_definition)
+target_include_directories(ikarosu-rc1.elf PRIVATE platform core usb vial ${GEN_DIR} ${TUSB})
 target_compile_definitions(ikarosu-rc1.elf PRIVATE
   STM32L433xx ${RC1_USB_DEF} RC1_TOPRE_VERSION=${RC1_TOPRE_VERSION}u)
 

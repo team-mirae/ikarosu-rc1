@@ -49,10 +49,12 @@ uint32_t scan_adc_timeouts(void);
 
 /* ---- flash (flash.c, flash-layout.md) -------------------------------------------------------------------- */
 /* E0 boot record: safe append to page 97 with byte 2 = 1, read back and verify (updater-handoff.md steps 2-4).
- * Masks interrupts itself. The only flash write this image makes. */
+ * Masks interrupts itself. Besides the Vial store's page 99 (vstore_hook_erase/program, vial/vial_store.h), the
+ * only flash write this image makes. */
 bool flash_boot_record_handoff(void);
-/* NMI ECC recovery (platform.md "Faults"): program a double word in page 97 to zero. False elsewhere. */
-bool flash_zero_dword_in_boot_page(uint32_t addr);
+/* NMI ECC recovery (platform.md "Faults"): program a double word in page 97 or 99 (the two pages we write) to zero,
+ * which invalidates the record holding it. False elsewhere. */
+bool flash_zero_dword_recover(uint32_t addr);
 
 /* ---- hand-off to Topre's updater (handoff.c) ------------------------------------------------------------- */
 #define HANDOFF_DELAY_MS 5000u

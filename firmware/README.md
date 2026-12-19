@@ -1,11 +1,10 @@
-# ikarosu-rc1 firmware: 0.2.0, "it types over USB"
+# ikarosu-rc1 firmware: 0.3.0, Vial without a definition file
 
 Clean-room firmware for the REALFORCE RC1 JIS (`C1HJ`, STM32L433RC), written only from `docs/spec/` (see
-[REENGINEER.md](../REENGINEER.md)). 0.2.0 builds on the bring-up image 0.1.0, which installed on our RC1 and went back
-to stock (`docs/hardware-log.md`). It keeps everything 0.1.0 does (USB identity and four interfaces, vendor channel,
-E0 hand-off, watchdog and the safety net to the updater) and adds the EC scan, calibration, the JIS keymap and the
-keyboard reports: **it types over USB.** Bluetooth, Vial, `C2`/`C0` and every Topre function without a v1 meaning
-are not in it.
+[REENGINEER.md](../REENGINEER.md)). 0.3.0 builds on 0.2.0, which types on our RC1 (`docs/hardware-log.md`). It keeps
+everything 0.2.0 does (USB identity, Topre's four interfaces, vendor channel and C1 map, E0 hand-off, watchdog and
+safety net, scan and calibration, NKRO) and adds **Vial** (feature 2): a fifth interface, the embedded definition,
+no unlock gate, and the keymap stored in flash and used for typing. Bluetooth and the ANSI layer are not in it.
 
 Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this directory talks to a keyboard.
 
@@ -32,24 +31,37 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   per-key point indices in Topre's settings bank (the bank A0.12 would load; stock APC3 = 2.2 mm when both banks
   are invalid), hysteresis P3. **Edge confirmation**: a press needs two consecutive passes decided pressed (A0.12:
   one), a release two (as A0.12). A one-pass dip in the middle of a press does not double the key.
-- **Keys** (`keys.md`, `matrix-map.md`): the default JIS base layer and the Fn layer of keys.md 4: Fn + F6/F7/F8
-  mute and volume, Fn + arrows Home/PgUp/PgDn/End, Fn + `-` `^` `¥` BS PrintScreen/ScrollLock/Pause/Insert, Fn +
-  right Ctrl Application. Topre functions without a v1 meaning (pairing, APC maps, eco, save, …) do nothing.
-  Codes are resolved at press, so releasing Fn first still releases the key.
-- **USB**: `0853:031A`, "Topre" / "REALFORCE C1H", no serial string. The four interfaces match A0.12 except one
-  byte: with NKRO (feature 1, the default build) interface 1's report descriptor offset 31 is `02` (`usb.md` 5;
-  `RC1_NKRO=0` builds the stock descriptors):
+- **Keys** (`keys.md`, `matrix-map.md`): the keymap in RAM, loaded from the Vial store, else the defaults: keys.md 4
+  with 4.0's changes (the user's layout, which wins over A0.12's factory map): left of A Ctrl, Caps Lock where
+  keys.md 4.0 puts it, right Ctrl and the bottom-left Fn both Fn, the language keys Mac eisuu / Space / Mac kana /
+  PC kana; Fn + F6/F7/F8 mute and volume, Fn + arrows Home/PgUp/PgDn/End, Fn + 5 and Fn + 0 USB, Fn + ¥ play/pause,
+  Fn + A/S/D/F the HHKB media keys (volume down, volume up, mute, eject). Topre functions without a v1 meaning do
+  nothing. Codes are resolved at press, so releasing Fn first still releases the key.
+- **USB**: `0853:031A`, "Topre" / "REALFORCE C1H". Interfaces 0-3 match A0.12 except one byte: with NKRO
+  (feature 1, the default build) interface 1's report descriptor offset 31 is `02` (`usb.md` 5). Vial (feature 2,
+  the default build) appends interface 4 and the serial-number string `vial:f64c2b3c`:
   - 0: boot keyboard, 8 bytes; boot or report protocol as the host selects (`SET_PROTOCOL`)
   - 1: NKRO keyboard (report ID 1, 31 bytes) + consumer (report ID 2, 4 bytes)
   - 2: Topre vendor channel
   - 3: mouse (never sends)
+  - 4: Vial raw HID (usage page FF60, usage 61), 32-byte reports, IN `0x86`, OUT `0x07` with a 64-byte buffer
 
   In report protocol keys go to interface 1 as a bitmap (every held key reaches the host); in boot protocol they
   go to interface 0 (six slots, the oldest evicted). A protocol switch resyncs both interfaces. GET_REPORT returns
   the current state. Suspend: no reports; a key press while suspended with remote wakeup armed signals RESUME.
+- **Vial** (interface 4, `vial.md`): VIA protocol 9, Vial protocol 6, the embedded LZMA definition (`vial/vial.json`,
+  generated into the build at build time). **No unlock gate** (vial.md 6): unlock status reports unlocked with no
+  keys, every write is accepted; the matrix-state request (`02 03`) is refused. 4 layers of 16-bit keycodes,
+  stored as Vial sends them; 8 combos and 64 bytes of macros stored but never played. Every request gets one reply.
+- **Vial store** (vial.md 7): flash page 99 (`0x08031800`), two 1 KiB slots with magic, generation and CRC-32. A
+  save runs 500 ms after the last change, into the slot that is not current (erasing the page first when needed),
+  CRC last, read back and verified. At boot the valid slot with the higher generation is loaded over the
+  defaults; with none, the defaults. `0A` (reset keymap) restores the defaults and schedules a save. Page 99 and
+  the E0 record in page 97 are the only flash the image writes; a double ECC error in either zeroes the bad double
+  word and resets. **The keymap the keys use is the stored one.**
 - **Vendor channel** (interface 2, `vendor-protocol.md` v1 set):
   - `01` session.
-  - `02`: model plus the Topre version A0.02 (`0A 00 00 02`). The model is identity bytes 0-7 when bytes 0-2 are
+  - `02`: model plus the Topre version A0.03 (`0A 00 00 03`). The model is identity bytes 0-7 when bytes 0-2 are
     `C1H`, else `C1HJ0000` (A0.12's rule).
   - `C1` ROM blocks 0-255: every block from Topre's pages exactly as `flash-layout.md` "ROM blocks" maps them
     (identity page for blocks 0-3 and 55, the settings bank for the settings blocks, the small journal's start-up
@@ -81,7 +93,7 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
 | State | Pattern |
 |---|---|
 | USB power, waiting for the host to configure us | magenta (red + blue), 250 ms on / 250 ms off |
-| Configured, running 0.2.0 | green 100 ms, then blue 100 ms twice (100 ms gaps), every 2 s |
+| Configured, running 0.2.0 or later | green 100 ms, then blue 100 ms twice (100 ms gaps), every 2 s |
 | E0 accepted, hand-off pending (and during the emergency hand-off) | solid white |
 | USB suspended, or on battery | off |
 
@@ -98,13 +110,17 @@ python3 firmware/tests/run_tests.py
 Output in `firmware/build/`:
 
 - `ikarosu-rc1.elf`, `.bin` and `.map`.
-- `ikarosu-rc1-0.2.0-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
-  tag `C1HJ####` and version `0A 00 00 02` (A0.02). It also prints the E1 payload.
+- `ikarosu-rc1-0.3.0-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
+  tag `C1HJ####` and version `0A 00 00 03` (A0.03). It also prints the E1 payload.
 
-The build prints the flash and RAM it uses. 0.2.0: **flash 20,136 of 131,072 bytes (15.4 %), RAM 4,900 of 65,536
-bytes static** (.data 36, .bss 4,864), main stack 60,636 bytes. The version string inside the image is
-`ikarosu-rc1|C1HJ|typing|<VERSION>-<commit>`. Override the Topre version with `RC1_TOPRE_VERSION=0x0A0000xx`;
-it can be at most A0.12, so that CONNECT can always reinstall stock.
+The build prints the flash and RAM it uses. 0.3.0 (Vial and NKRO, the default): **flash 23,340 of 131,072 bytes
+(17.8 %), RAM 7,492 of 65,536 bytes static** (.data 40, .bss 7,452), main stack 58,044 bytes with a 4,096 reserve.
+`RC1_VIAL=0`: flash 20,364, RAM 6,332. The embedded definition is 422 bytes of LZMA (971 bytes of JSON), keyboard
+ID `c34bc7b19d86c9e3`. The version string inside the image is
+`ikarosu-rc1|C1HJ|vial|<VERSION>-<commit>` (`typing` when `RC1_VIAL=0`). Override the Topre version with
+`RC1_TOPRE_VERSION=0x0A0000xx`; it can be at most A0.12, so that CONNECT can always reinstall stock.
+Build switches: `RC1_VIAL=0` leaves out the Vial interface (needs `RC1_NKRO=1`); `RC1_NKRO=0 RC1_VIAL=0` builds the
+stock descriptors.
 
 `tools/pack_rfb.py --check FILE.rfb` checks a container's CRCs and footer.
 
@@ -113,35 +129,46 @@ Submodules (same commits as ikarosu): `third_party/tinyusb` at `dae3f9a366bfcddb
 
 ## Tests
 
-`tests/run_tests.py` runs four groups of checks (0.2.0: 159 + 96 C checks, all passing):
+`tests/run_tests.py` runs six groups of checks (0.3.0: 159 + 112 + 91 C checks plus the Python checks, all passing):
 
-1. **Host core tests** (`tests/host_core_test.c`): the vendor replies (01, 02 with A0.12's `C1H` model rule, C3,
-   refusals including `C2 191`, E0 on battery / failed write / accepted / repeated); **every row of flash-layout.md's
-   "ROM block vectors"** (blocks 0-9, 40, 45-56, 64, 80, 100, 138, 177, 180, 190, 191, `02`) and its variants (bad
-   or blank identity page, bank choice by sequence number and CRC, small-journal views, absent boot record), all
-   256 blocks answering 32 bytes; the calibration inputs read from the identity page and the bank, with their
-   guards; the journal and boot-record format (E0 record `00 00 01 00 … 00 03 FB`, checksum `0xFB`, torn slots,
-   wrap), CRC-16/MCRF4XX and the LED patterns.
-2. **Host keys tests** (`tests/host_keys_test.c`, with `tests/scan_io.h` as a register model of GPIOA/B/C and ADC1):
-   the scan sequence (pin levels at every conversion, LED blanking, 82 conversions per pass, ec-scan.md vector 1),
-   calibration.md's test vectors (start-up, drift, thresholds, hysteresis, release confirmation, APC switch, span
-   growth and cap, C3 shape), the JIS base and Fn layers (keys.md 10), boot / NKRO / consumer report bytes
-   (nkro.md 7), the report pipeline (protocol switch, GET_REPORT, overflow resync), and a replayed fast-typing
-   sequence with a one-pass dip mid-press that must not double.
-3. **Packer**: the all-FF test vector (inner `0xF0B8`, outer `0xDDEC`, 131,104 bytes), the footer, the E1 payload,
-   and refusals for bad versions and vectors.
-4. **Built image**, when `build/` exists: the vector table (including USB and TIM7), the identity string, the
-   sections inside the application region, and that the `.rfb` holds the `.bin`.
+1. **Host core tests** (`tests/host_core_test.c`): the vendor replies (01, 02 with the Topre version, C1 model
+   rule, C3, refusals including `C2 191`, E0 on battery / failed write / accepted / repeated), **every row of
+   flash-layout.md "ROM block vectors"** (blocks 0-9, 40, 45-56, 64, 80, 100, 133, 138, 177, 180, 190, 191, `02`)
+   and its variants (bad or blank identity page, bank choice by sequence number and CRC, small-journal views,
+   absent boot record), all 256 blocks answering 32 bytes; the calibration inputs read from the identity page and
+   the bank, with their guards; the journal and boot-record format (E0 record `00 01 00 00 ... 00 03 FF`,
+   checksum `0xFB`, torn slots, wrap), CRC-16/MCRF4XX and the LED patterns.
+2. **Host keys tests** (`tests/host_keys_test.c`, with `tests/scan_io.h` as a register model of GPIOA/B/C and
+   ADC1): the scan sequence, calibration.md's test vectors, the default keymaps (keys.md 4 with 4.0's changes:
+   left of A is Ctrl, right Ctrl is a second Fn, the language keys, Fn + 5 / Fn + 0 USB, Fn + ¥ play/pause, Fn +
+   A/S/D/F the HHKB media keys), NKRO / boot / consumer reports, the report pipeline and a replayed fast-typing
+   sequence with a mid-press dip.
+3. **Host Vial tests** (`tests/host_vial_test.c`, a RAM model of flash page 99): every request in vial.md's test
+   vectors (protocol 9, layers, get/set keycode, Vial protocol and keyboard ID, definition size and pages, unlock
+   status/start/poll answering "unlocked" with no request, matrix state `02 03` refused, `FE 0D` combos,
+   macros, buffer get/set, unknown commands), keymap reset (`0A`), the store (save delay, a save per change, both
+   slots, the higher generation winning, CRC refusing a flipped bit, a torn write at every stage leaving the
+   older slot, erase failure, generation FFFFFFFF never valid), 200 requests in a row giving 200 replies, and the built
+   descriptors (five interfaces, endpoints 0x86 / 0x07 64 bytes, serial `vial:f64c2b3c`).
+4. **Vial definition**: the generator's output decompresses to `vial/vial.json`, the size matches
+   `VIAL_DEFINITION_SIZE`, the keyboard ID is the first 8 bytes of the compact JSON's MD5, matrix 8 x 16, the
+   two custom keycodes.
+5. **Packer**: the all-FF test vector (inner `0xF0B8`, outer `0xDDEC`, 131,104 bytes), the footer, the E1
+   payload, and refusals for bad versions and vectors.
+6. **Built image**, when `build/` exists: the vector table (including USB and TIM7), the identity string, the
+   E1 payload, all sections inside the application region, and that the `.rfb` holds the `.bin`.
 
 ## Layout
 
 ```
-platform/  startup, vector table, faults, clocks, GPIO/rails/LED, the EC scan (TIM7 + ADC1), flash (E0 record
-           only), hand-off, time/IWDG, hand-written STM32L433 register header, linker script
-core/      matrix and keymap tables, scan sequence, calibration, key engine, report pipeline, Topre's settings
-           area read-only (ROM blocks, bank choice), vendor channel, journal/boot-record format, CRC-16/MCRF4XX,
-           LED patterns, main loop (all but main.c pure and host-tested)
+platform/  startup, vector table, faults, clocks, GPIO/rails/LED, the EC scan (TIM7 + ADC1), flash (E0 record and
+           the Vial page only), hand-off, time/IWDG, hand-written STM32L433 register header, linker script
+core/      matrix and keymap tables (defaults and the RAM keymap), scan sequence, calibration, key engine, report
+           pipeline, Topre's settings area read-only (ROM blocks, bank choice), vendor channel, journal/boot-record
+           format, CRC-16/MCRF4XX, LED patterns, main loop (all but main.c pure and host-tested)
+vial/      vial.json (the definition source), gen_vial_definition.py, the VIA/Vial command handler (vial.c) and the
+           keymap store in flash page 99 (vial_store.c)
 usb/       descriptors, HID class driver for TinyUSB, USB glue, TinyUSB config and device-header stand-in
 tools/     pack_rfb.py, fw_size.py, elf32.py
-tests/     run_tests.py, host_core_test.c, host_keys_test.c, scan_io.h (register model)
+tests/     run_tests.py, host_core_test.c, host_keys_test.c, host_vial_test.c, scan_io.h (register model)
 ```

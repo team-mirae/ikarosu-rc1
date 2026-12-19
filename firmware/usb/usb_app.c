@@ -3,6 +3,9 @@
  * pipeline (core/report.c: keyboard on interface 0 or NKRO on interface 1 by interface 0's protocol, consumer on
  * interface 1), suspend/resume/remote wakeup (usb.md 10), and the vendor channel (core/vendor.c) wired to flash, the
  * live key records (core/calib.c) and the hand-off. The mouse interface never sends (usb.md 7.4).
+ * Vial build (RC1_VIAL): interface 4 carries VIA/Vial requests (vial/vial.c), one reply per request in order, the
+ * OUT endpoint held off until the reply has been handed to EP 0x86 (usb.md 7.3, as ikarosu's usb_task.c); the Vial
+ * store's save runs here between requests (vial.md 7.4), and VIA 0B resets the MCU 10 ms later (vial.md 9).
  *
  * SPDX-License-Identifier: MIT
  */
@@ -20,6 +23,10 @@
 #include "stm32l433_regs.h"
 #include "usb_descriptors.h"
 #include "vendor.h"
+#if defined(RC1_VIAL)
+#include "vial.h"
+#include "vial_store.h"
+#endif
 
 #define IRQ_PRIO_USB 1u
 
@@ -35,11 +42,31 @@ static const uint8_t *s_bank;
 static bool s_report_sending;   /* a keyboard/consumer IN transfer is in flight */
 static bool s_wake_armed;       /* the host armed remote wakeup when it suspended us */
 
+#if defined(RC1_VIAL)
+#define VIAL_RESET_DELAY_MS 10u /* vial.md 9: after the reply would have gone, so the host's transfer completes */
+static uint8_t s_vial_reply[VIAL_REPORT_LEN];
+static bool s_vial_pending;    /* a Vial reply waits for EP 0x86 */
+static bool s_vial_reset;      /* VIA 0B seen: reset at s_vial_reset_at + 10 ms */
+static uint32_t s_vial_reset_at;
+
+/* Hand a waiting reply to EP 0x86, then let the next request in. */
+static void vial_flush(void)
+{
+    if (s_vial_pending && hidc_ready(ITF_VIAL) && hidc_send(ITF_VIAL, s_vial_reply, VIAL_REPORT_LEN)) {
+        s_vial_pending = false;
+        hidc_out_resume(ITF_VIAL);
+    }
+}
+#endif
+
 static void drop_replies(void)
 {
     s_head = 0;
     s_count = 0;
     s_sending = false;
+#if defined(RC1_VIAL)
+    s_vial_pending = false; /* a new session never gets a stale reply */
+#endif
 }
 
 /* ---- start-up and interrupt ---------------------------------------------------------------------------------- */
@@ -143,6 +170,26 @@ bool usb_app_output(uint8_t itf, uint8_t report_id, uint8_t type, const uint8_t 
         }
         return true;
     }
+#if defined(RC1_VIAL)
+    if (itf == ITF_VIAL) {
+        if (s_vial_pending || s_vial_reset) {
+            return false; /* cannot happen while the OUT endpoint is held off and SET_REPORT is blocked */
+        }
+        if (type != HID_RTYPE_OUTPUT || len == 0u) {
+            return true;
+        }
+        uint8_t req[VIAL_REPORT_LEN] = {0}; /* vial.md 2: a shorter request is zero-padded */
+        memcpy(req, buf, len < VIAL_REPORT_LEN ? len : VIAL_REPORT_LEN);
+        if (vial_handle(req, s_vial_reply, millis())) {
+            s_vial_pending = true;
+            vial_flush();
+        } else {
+            s_vial_reset = true; /* 0B: no reply; the OUT endpoint stays held off until the reset */
+            s_vial_reset_at = millis();
+        }
+        return !s_vial_pending && !s_vial_reset;
+    }
+#endif
     if (itf != ITF_VENDOR) {
         return true;
     }
@@ -166,6 +213,11 @@ bool usb_app_output_blocked(uint8_t itf)
     if (itf == ITF_NKRO || itf == ITF_MOUSE) {
         return true; /* no output report on these interfaces */
     }
+#if defined(RC1_VIAL)
+    if (itf == ITF_VIAL) {
+        return s_vial_pending || s_vial_reset;
+    }
+#endif
     return itf == ITF_VENDOR && s_count == REPLY_DEPTH;
 }
 
@@ -204,6 +256,12 @@ void usb_app_in_complete(uint8_t itf)
         s_report_sending = false;
         return;
     }
+#if defined(RC1_VIAL)
+    if (itf == ITF_VIAL) {
+        vial_flush();
+        return;
+    }
+#endif
     if (itf != ITF_VENDOR || !s_sending) {
         return;
     }
@@ -235,6 +293,28 @@ void usb_app_task(void)
     if (s_count && !s_sending && hidc_ready(ITF_VENDOR)) {
         s_sending = hidc_send(ITF_VENDOR, s_reply[s_head], VENDOR_REPORT_LEN);
     }
+
+#if defined(RC1_VIAL)
+    vial_flush();
+    uint32_t now = millis();
+    /* vial.md 7.4: never inside a request; here, between requests, once no reply is waiting. */
+    if (!s_vial_pending && vstore_due(now)) {
+        (void)vstore_save((const uint8_t *)(uintptr_t)VIAL_STORE_PAGE);
+    }
+    if (s_vial_reset && (uint32_t)(now - s_vial_reset_at) >= VIAL_RESET_DELAY_MS) {
+        usb_app_vial_save_now(); /* an edit made just before 0B is kept */
+        cpu_system_reset();      /* vial.md 4: a plain MCU reset, not the updater hand-off */
+    }
+#endif
+}
+
+void usb_app_vial_save_now(void)
+{
+#if defined(RC1_VIAL)
+    if (vstore_pending()) {
+        (void)vstore_save((const uint8_t *)(uintptr_t)VIAL_STORE_PAGE);
+    }
+#endif
 }
 
 /* ---- vendor hooks ------------------------------------------------------------------------------------------- */

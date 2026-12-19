@@ -133,8 +133,9 @@ static void test_scan(void)
               !cbit(del, 0, 1u << 1),
           "Delete: PC2=0 PC13=1 PC14=PC0=PC1=0 PA1=0");
 
-    /* ec-scan.md vector 2: first cells F5 5 T G B 無変換 (A0), last F6 6 Y H N Space (B7); checked by their usages. */
-    static const uint16_t FIRST[6] = {0x3E, 0x22, 0x17, 0x0A, 0x05, 0x8B}, LAST[6] = {0x3F, 0x23, 0x1C, 0x0B, 0x11, 0x2C};
+    /* ec-scan.md vector 2: first cells F5 5 T G B 無変換 (A0), last F6 6 Y H N Space (B7); checked by their usages
+     * (keys.md 4.0: the 無変換 position is 英数, LANG2 0091, on our map). */
+    static const uint16_t FIRST[6] = {0x3E, 0x22, 0x17, 0x0A, 0x05, 0x91}, LAST[6] = {0x3F, 0x23, 0x1C, 0x0B, 0x11, 0x2C};
     bool order = true;
     for (unsigned i = 0; i < 6; i++) {
         order &= keymap_default[0][matrix_cells[i].key] == FIRST[i];
@@ -348,9 +349,13 @@ static bool consumer_is(uint16_t usage)
     return false;
 }
 
+/* keys.md 4.0: Fn is bottom left (key 57, A5 D5); right Ctrl (key 63, B4 D5) is a second Fn. */
+#define FN_KEY    K(CH_A(5), 5)
+#define RCTRL_KEY K(CH_B(4), 5)
+
 static void tap_with_fn(uint8_t key, const char *what, uint16_t usage, bool consumer)
 {
-    uint8_t fn = K(CH_A(7), 5);
+    uint8_t fn = FN_KEY;
     keys_init();
     keys_edge(fn, true);
     keys_edge(key, true);
@@ -381,16 +386,77 @@ static void test_keys(void)
     tap_with_fn(K(CH_B(1), 5), "→", 0x4D, false);
     tap_with_fn(K(CH_B(3), 1), "-", 0x46, false);
     tap_with_fn(K(CH_B(1), 1), "^", 0x47, false);
-    tap_with_fn(K(CH_B(0), 1), "¥", 0x48, false);
     tap_with_fn(K(CH_B(0), 2), "BS", 0x49, false);
-    tap_with_fn(K(CH_B(4), 5), "RCtrl", 0x65, false);
-    tap_with_fn(KEY_A, "A (transparent)", 0x04, false);
+    /* keys.md 4.0, layer 1 */
+    tap_with_fn(K(CH_B(0), 1), "¥", 0xCD, true);      /* 00AE Play/Pause */
+    tap_with_fn(KEY_A, "A", 0xEA, true);              /* 00AA Volume Down */
+    tap_with_fn(KEY_S, "S", 0xE9, true);              /* 00A9 Volume Up */
+    tap_with_fn(KEY_D, "D", 0xE2, true);              /* 00A8 Mute */
+    tap_with_fn(KEY_F, "F", 0xB8, true);              /* 00B0 Eject */
+    tap_with_fn(K(CH_A(5), 2), "Tab", 0x39, false);   /* Caps Lock */
+    tap_with_fn(KEY_G, "G (transparent)", 0x0A, false);
 
-    uint8_t fn = K(CH_A(7), 5), one = K(CH_A(7), 1);
+    uint8_t fn = FN_KEY, one = K(CH_A(7), 1);
     keys_init();
     keys_edge(fn, true);
     keys_edge(one, true);
     CHECK(held_count() == 0 && keys_consumer() == 0 && keys_resolve(one) == VIA_NO, "Fn + 1: nothing");
+    keys_edge(one, false);
+    keys_edge(fn, false);
+
+    /* keys.md 4.0: Fn+5 and Fn+0 are 7E01 USB, which sends nothing until Bluetooth exists. */
+    uint8_t five = K(CH_A(0), 1), zero = K(CH_B(2), 1);
+    keys_init();
+    keys_edge(fn, true);
+    keys_edge(five, true);
+    keys_edge(zero, true);
+    CHECK(keys_resolve(five) == 0x7E01 && keys_resolve(zero) == 0x7E01 && held_count() == 0 && keys_consumer() == 0,
+          "Fn + 5, Fn + 0: 7E01 USB, nothing sent");
+    keys_edge(zero, false);
+    keys_edge(five, false);
+    keys_edge(fn, false);
+
+    /* Right Ctrl is a second Fn, both held at once count once. */
+    keys_init();
+    keys_edge(RCTRL_KEY, true);
+    keys_edge(K(CH_B(2), 5), true);
+    CHECK(held(0x4A) && held_count() == 1, "RCtrl + ←: Home (right Ctrl is Fn)");
+    keys_edge(K(CH_B(2), 5), false);
+    keys_edge(fn, true);
+    keys_edge(RCTRL_KEY, false);
+    keys_edge(KEY_A, true);
+    CHECK(consumer_is(0xEA) && held_count() == 0, "RCtrl, Fn, release RCtrl, A: still layer 1 (Volume Down)");
+    keys_edge(KEY_A, false);
+    keys_edge(fn, false);
+    keys_edge(KEY_A, true);
+    CHECK(held(0x04) && held_count() == 1, "both Fn released: A");
+    keys_edge(KEY_A, false);
+
+    /* keys.md 4.0, layer 0, bottom row and left of A. */
+    static const struct {
+        uint8_t channel, line;
+        uint8_t usage;
+        const char *what;
+    } BASE[] = {
+        {CH_A(5), 3, 0xE0, "left of A: Left Ctrl"},
+        {CH_A(7), 5, 0x39, "R5.2: Caps Lock"},
+        {CH_A(6), 5, 0xE2, "R5.3: Left Alt"},
+        {CH_A(2), 5, 0xE3, "R5.4: Left GUI"},
+        {CH_A(0), 5, 0x91, "left of Space: LANG2 (Mac 英数)"},
+        {CH_B(5), 5, 0x90, "right of Space: LANG1 (Mac かな)"},
+        {CH_B(6), 5, 0x88, "R5.8: International2 (PC かな)"},
+    };
+    for (unsigned i = 0; i < sizeof BASE / sizeof BASE[0]; i++) {
+        uint8_t k = K(BASE[i].channel, BASE[i].line);
+        keys_init();
+        keys_edge(k, true);
+        CHECK(held(BASE[i].usage) && held_count() == 1, "base: %s", BASE[i].what);
+        keys_edge(k, false);
+    }
+    keys_init();
+    keys_edge(FN_KEY, true);
+    CHECK(held_count() == 0, "Fn alone sends nothing");
+    keys_edge(FN_KEY, false);
 
     keys_init();
     keys_edge(KEY_A, true);
@@ -486,7 +552,7 @@ static void test_reports(void)
     CHECK(report_peek(&itf, buf, &len) && itf == REPORT_ITF_KEYBOARD && len == 8 && buf[2] == 0,
           "boot protocol: release on interface 0");
     report_pop();
-    keys_edge(K(CH_A(7), 5), true);
+    keys_edge(FN_KEY, true);
     keys_edge(K(CH_B(7), 0), true); /* Fn + F6: Mute */
     CHECK(report_peek(&itf, buf, &len) && itf == REPORT_ITF_NKRO && len == 4 && buf[0] == 2,
           "consumer report on interface 1 in boot protocol");
@@ -624,6 +690,7 @@ int main(void)
     KEY_F = K(CH_A(3), 3);
     KEY_G = K(CH_A(0), 3);
     KEY_ESC = K(CH_A(5), 0);
+    (void)keymap_reset_defaults(); /* the RAM keymap the engine types from (no Vial store here) */
     CHECK(keymap_default[0][KEY_A] == 0x04 && keymap_default[0][KEY_S] == 0x16 && keymap_default[0][KEY_D] == 0x07 &&
               keymap_default[0][KEY_F] == 0x09 && keymap_default[0][KEY_G] == 0x0A &&
               keymap_default[0][KEY_ESC] == 0x29,

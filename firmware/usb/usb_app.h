@@ -20,5 +20,7 @@ void usb_app_task(void);               /* main loop: device stack, one keyboard/
 void usb_app_key_pressed(void);
 bool usb_app_configured_once(void);    /* SET_CONFIGURATION seen since start */
 usb_link_t usb_app_link(void);
+/* Run a scheduled Vial save at once (before a reset that would lose it). Nothing without RC1_VIAL. */
+void usb_app_vial_save_now(void);
 
 #endif /* RC1_USB_APP_H */

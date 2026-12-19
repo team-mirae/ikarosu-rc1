@@ -1,7 +1,8 @@
 /*
  * HID class driver for TinyUSB (usb.md 6), after ikarosu's firmware/usb/hid_class.c: one instance per interface
- * 0-3 (the interface number is the instance), GET_REPORT with real contents, and the vendor OUT endpoint held off
- * (NAK) while a reply waits, so every request gets exactly one reply in order (vendor-protocol.md "Framing").
+ * (0-3, and 4 = Vial in the Vial build; the interface number is the instance), GET_REPORT with real contents, and
+ * the vendor and Vial OUT endpoints held off (NAK) while a reply waits, so every request gets exactly one reply in
+ * order (vendor-protocol.md "Framing", usb.md 7.3).
  * Runs entirely in tud_task (main loop), so no locking.
  *
  * SPDX-License-Identifier: MIT

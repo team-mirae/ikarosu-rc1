@@ -122,15 +122,17 @@ FAULT_STUB(NMI_Handler, nmi_c)
 
 void fault_c(void) { handoff_emergency(); }
 
-/* Flash double ECC error (platform.md): a torn write in the boot-record page (the only page we write) is zeroed,
- * which makes that slot invalid, then reset, as A0.12 does. Anywhere else nothing is written there: hand off. */
+/* Flash double ECC error (platform.md): a torn write in one of the two pages we write (page 97, the boot record;
+ * page 99, the Vial store) is zeroed, which makes that slot invalid, then reset, as A0.12 does: the next start loads
+ * the other Vial slot or the default keymap, so a torn Vial save can never keep the board from starting. Anywhere
+ * else nothing is written there: hand off. */
 void nmi_c(void)
 {
     uint32_t eccr = FLASH_ECCR;
     if (eccr & FLASH_ECCR_ECCD) {
         uint32_t addr = FLASH_BASE_ADDR + (eccr & FLASH_ECCR_ADDR_Msk & ~7u);
         FLASH_ECCR = (eccr & (1u << 24)) | FLASH_ECCR_ECCD; /* keep ECCIE, clear ECCD */
-        if (flash_zero_dword_in_boot_page(addr)) {
+        if (flash_zero_dword_recover(addr)) {
             cpu_system_reset();
         }
     }

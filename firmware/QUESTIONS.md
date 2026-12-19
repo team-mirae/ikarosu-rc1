@@ -1,14 +1,14 @@
-# Spec questions hit while writing the firmware (0.1.0 bring-up, 0.2.0 "it types")
+# Spec questions hit while writing the firmware (0.1.0 bring-up, 0.2.0 "it types", 0.3.0 Vial)
 
 Each entry says where the specs (`docs/spec/`) left a choice open and what the image chose. The conservative
 choice was always the one that keeps the keyboard recoverable through Topre's updater. Entries 1-22 date from the
-bring-up image 0.1.0 (updated where 0.2.0 changed them); 23 onwards are new in 0.2.0.
+bring-up image 0.1.0 (updated where later versions changed them); 23-34 are new in 0.2.0, 35 onwards in 0.3.0.
 
 1. **Voltage range at 80 MHz** (platform.md, REENGINEER.md). A0.12 runs 80 MHz in range 2, which is out of spec.
    *Chosen:* range 1, PLL from MSI 4 MHz (M = 1, N = 40, R = 2), 4 flash wait states, the prefetch and caches as
    at reset, and APB prescalers as A0.12 (/4, /16).
 2. **Topre version reported in `02` and the `.rfb` footer.** *Chosen:* A0.0n (REENGINEER.md "Version A0.0n"): 0.1.0
-   reported A0.01 (`0A 00 00 01`), 0.2.0 reports A0.02 (`0A 00 00 02`). It is never newer than A0.12, so CONNECT will reinstall stock. The build refuses anything
+   reported A0.01 (`0A 00 00 01`), 0.2.0 reported A0.02, 0.3.0 reports A0.03 (`0A 00 00 03`). It is never newer than A0.12, so CONNECT will reinstall stock. The build refuses anything
    newer than A0.12, or with byte 0 not `0x0A`.
 3. ~~**`02` model bytes when the identity page does not start with `C1HJ`.**~~ Settled by the spec (flash-layout.md
    "Model validity rule"): A0.12 keeps bytes 0-7 when bytes 0-2 are `C1H` and substitutes `C1HJ0000` otherwise.
@@ -94,8 +94,9 @@ bring-up image 0.1.0 (updated where 0.2.0 changed them); 23 onwards are new in 0
     in A0.12 but CONNECT offers neither for the RC1. *Chosen:* not implemented; every key uses the normal
     span-scaled threshold. Blocks 46/47 are still served byte-exact.
 29. **Keymap source.** keys.md leaves open whether to import a user's REALFORCE CONNECT keymap (bank blocks 64-95).
-    *Chosen:* 0.2.0 uses keys.md's default JIS base and Fn layers and ignores the bank's keymap words (they are still
-    served by `C1`). A user who remapped keys with CONNECT will see the default layout until this is decided.
+    *Chosen:* 0.2.0 used keys.md's default JIS base and Fn layers and ignores the bank's keymap words (they are still
+    served by `C1`). 0.3.0: the keymap is the Vial store's (page 99), else keys.md 4 with 4.0's changes (the user's
+    layout, decided 2026-12-20); the bank's keymap is still ignored. A CONNECT remap is not imported.
 30. **Report queue when full** (usb.md 8.1). The spec's producer waits 1 ms up to 8 times for a free slot. This
     image is a super-loop and cannot wait. *Chosen:* a full queue drops the entry and marks a resync at once (the
     outcome of 8 failed tries), so the next report carries the current state.
@@ -110,3 +111,33 @@ bring-up image 0.1.0 (updated where 0.2.0 changed them); 23 onwards are new in 0
 34. **`C1` blocks with both settings banks invalid.** flash-layout.md's rule: bank-derived bytes read as zeros
     (A0.12 would show its factory defaults, which we do not reproduce). Block 190 shows A0.12's start-up view at
     once (A0.12 shows the stored bytes for its first ~5 s). Both followed as written.
+
+## New in 0.3.0
+
+35. **Torn write in the Vial page.** platform.md's double-ECC recovery names page 97 (the E0 record). A power loss
+    while programming page 99 leaves the same kind of double word, and reading it (at boot, in `vstore_load`) would
+    fault every start. *Chosen:* the NMI handler treats page 99 like page 97: zero the bad double word (an all-zero
+    double word over a non-erased one is allowed) and reset. Zeroing can only break that slot's magic or CRC, so
+    the other slot or the defaults load. No other address is ever written.
+36. **Generation wrap** (vial.md 7.2 says "upwards", not what follows `FFFFFFFE`). *Chosen:* `FFFFFFFF` is never
+    valid (it reads as erased); the save after `FFFFFFFE` erases the page and writes generation 1 into slot A. At one
+    save per 500 ms this takes over 60 years of constant editing.
+37. **Save failure.** vial.md 7.4 does not say what happens when an erase or the read-back fails. *Chosen:* the
+    failure is counted (`vstore_failures`), the RAM keymap keeps the edit, nothing on flash is assumed current,
+    and the next change schedules a save that starts with an erase. No retry loop (flash wear, and a stalled bus).
+38. **Pending save at a reset.** *Chosen:* `0B` (bootloader jump, a plain MCU reset as vial.md 4 says) first writes
+    a pending save, so an edit made just before is kept. E0's hand-off and the safety net do not wait for a
+    pending save (it is at most 500 ms of edits, and the hand-off must not be delayed by a flash erase).
+39. **`RC1_VIAL` without NKRO.** usb.md 5 places the Vial interface after the NKRO layout. *Chosen:* the build
+    refuses `RC1_VIAL=1` with `RC1_NKRO=0`; `RC1_NKRO=0 RC1_VIAL=0` still gives the stock descriptors.
+40. **Custom keycodes 7E00 (ANSI) and 7E01 (USB)** are in the definition (vial.md 8.3) and storable, but their
+    features (4 and Bluetooth) do not exist yet. *Chosen:* pressing them sends nothing. Fn + 5 and Fn + 0 (the
+    user's choice) are 7E01 and so do nothing until Bluetooth.
+41. **Combos and macros.** *Chosen:* stored and returned byte-exact (8 combos, 64 bytes of macros) but never
+    played, as vial.md 7.5 says for v1. Tap dance and key overrides report 0 entries; QMK settings (`FE 09`-`FE 0C`)
+    answer unhandled (`FF`).
+42. **Short OUT reports.** The Vial OUT endpoint takes up to 64 bytes; a request shorter than 32 is zero-padded
+    and longer ones use the first 32 (vial.md 2). Not tested against a host that sends 64.
+43. **Hardware checks after install** (not done here, nothing was sent to a keyboard): that vial.rocks or Vial
+    desktop opens the RC1 with no file and shows the layout of vial.md 8.1; that a change survives an unplug; that
+    `openrealforce-flash` and CONNECT still see Topre's identity and can reinstall A0.12 with page 99 written.

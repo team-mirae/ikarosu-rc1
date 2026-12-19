@@ -62,10 +62,8 @@ int keys_consumer_bit_of_via(uint16_t via)
 
 /* ---- 6: layers ------------------------------------------------------------------------------------------- */
 
-static uint16_t layer_code(unsigned layer, unsigned key)
-{
-    return layer < KEYMAP_STORED_LAYERS ? keymap_default[layer][key] : VIA_TRNS;
-}
+/* The stored keymap (vial.md 5: what Vial wrote, loaded from flash at start, or the defaults). */
+static uint16_t layer_code(unsigned layer, unsigned key) { return keymap_code(layer, key); }
 
 uint16_t keys_resolve(uint8_t key)
 {

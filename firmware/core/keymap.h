@@ -1,17 +1,25 @@
 /*
- * Default keymaps (keys.md 4) as 16-bit VIA keycodes, and the VIA code ranges the key engine understands.
+ * The keymap in RAM (keys.md 4, vial.md 5, 7): 4 layers x 128 key indices of 16-bit Vial keycodes, stored exactly
+ * as Vial sent them, plus Vial's macro buffer and combos (stored only). The key engine types from this image; Vial
+ * reads and writes it; vial/vial_store.c keeps it in flash. Also the default keymaps and the VIA code ranges the key
+ * engine understands.
  *
  * SPDX-License-Identifier: MIT
  */
 #ifndef RC1_KEYMAP_H
 #define RC1_KEYMAP_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "matrix.h"
 
 #define KEYMAP_LAYERS        4u /* 0 base, 1 Fn, 2 Bluetooth (later), 3 ANSI (feature 4) */
-#define KEYMAP_STORED_LAYERS 2u /* layers 2 and 3 are all transparent in v1 */
+#define KEYMAP_DEFAULT_TABLES 2u /* defaults of layers 0 and 1; layers 2 and 3 default to all transparent */
+#define KEYMAP_MACRO_BYTES    64u /* vial.md 4: 0D = 00 40 */
+#define KEYMAP_MACROS         16u /* vial.md 4: 0C */
+#define KEYMAP_COMBOS         8u  /* vial.md 4.1: 0D op 00 */
+#define KEYMAP_COMBO_BYTES    10u /* 4 input keycodes and 1 output, 16-bit little-endian as Vial sends them */
 
 #define VIA_NO        0x0000u /* no key: stops the layer lookup */
 #define VIA_TRNS      0x0001u /* transparent: falls through to the next active layer down */
@@ -19,6 +27,23 @@
 #define VIA_MO_FIRST  0x5220u
 #define VIA_MO_LAST   0x523Fu
 
-extern const uint16_t keymap_default[KEYMAP_STORED_LAYERS][KEY_COUNT];
+extern const uint16_t keymap_default[KEYMAP_DEFAULT_TABLES][KEY_COUNT];
+
+typedef struct {
+    uint16_t code[KEYMAP_LAYERS][KEY_COUNT]; /* by layer and key index; Vial's (row, col) = (index / 16, index % 16) */
+    uint8_t macros[KEYMAP_MACRO_BYTES];
+    uint8_t combos[KEYMAP_COMBOS * KEYMAP_COMBO_BYTES];
+} keymap_ram_t;
+
+extern keymap_ram_t keymap_ram;
+
+/* A physical key sits at this index (keys.md 2: 82 of the 128). */
+bool keymap_key_present(unsigned key);
+/* Default of (layer, key): keys.md 4 for layers 0 and 1, transparent for layers 2 and 3; 0000 where no key is. */
+uint16_t keymap_default_code(unsigned layer, unsigned key);
+/* vial.md 7.5 (VIA 0A): every layer back to the defaults, macros and combos zeroed. True if anything changed. */
+bool keymap_reset_defaults(void);
+/* What the key engine types: the RAM image (0000 outside the 4 x 128). */
+uint16_t keymap_code(unsigned layer, unsigned key);
 
 #endif /* RC1_KEYMAP_H */

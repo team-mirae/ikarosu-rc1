@@ -1,14 +1,16 @@
 /*
- * ikarosu-rc1 0.2.0, "it types over USB" (firmware/README.md): a super-loop, no RTOS.
+ * ikarosu-rc1 0.3.0, "Vial without a definition file" (firmware/README.md): a super-loop, no RTOS.
  *
  * On USB power (PC6 low): power-up rail sequence, 80 MHz in voltage range 1, USB with A0.12's descriptors (NKRO
  * build: interface 1 offset 31 = 02), the EC scan (one pass every 2 ms in TIM7's interrupt), calibration and edge
- * confirmation per pass, the JIS base and Fn layers, boot/NKRO/consumer reports, remote wakeup, the vendor channel
+ * confirmation per pass, the keymap (the Vial store in page 99, else the default keymap of keys.md 4.0),
+ * boot/NKRO/consumer reports, remote wakeup, Vial on interface 4 (no unlock gate), the vendor channel
  * (01, 02, C1, C3 incl. live key blocks 0-127, E0; everything else refused), the LED pattern, and the safety net:
  *   - USB not configured within 20 s of start  -> hand off to Topre's updater (E0 record, reset);
  *   - any fault or unexpected interrupt         -> the same (platform/startup.c);
  *   - the previous reset was the IWDG's         -> the same, at once;
- *   - USB power gone for 100 ms                 -> reset (we come back in battery mode).
+ *   - USB power gone for 100 ms                 -> a pending Vial save is written, then reset (we come back in
+ *                                                  battery mode).
  * On battery (PC6 high): LED off, rails in their power-down state, MSI 4 MHz, sleep (WFI) between 10 ms ticks;
  * when USB power appears, reset so we come back in USB mode.
  *
@@ -19,6 +21,7 @@
 #include "calib.h"
 #include "cpu.h"
 #include "crc16.h"
+#include "keymap.h"
 #include "keys.h"
 #include "led.h"
 #include "platform.h"
@@ -26,6 +29,9 @@
 #include "topre.h"
 #include "usb_app.h"
 #include "rc1_version.h"
+#if defined(RC1_VIAL)
+#include "vial_store.h"
+#endif
 
 #define USB_CONFIGURE_DEADLINE_MS 20000u
 #define POWER_DEBOUNCE_MS         100u
@@ -33,7 +39,7 @@
 
 /* Found in the image by a dump or a hex editor: which build this is. */
 __attribute__((section(".rodata.rc1_identity"), used)) const char rc1_identity[] =
-    "ikarosu-rc1|C1HJ|typing|" RC1_VERSION_STRING;
+    "ikarosu-rc1|C1HJ|vial|" RC1_VERSION_STRING;
 
 /* PC6 must read the same for BOOT_SAMPLE_MS in a row (1 ms steps) before we decide the mode. */
 static bool usb_power_at_boot(void)
@@ -107,6 +113,12 @@ int main(void)
     const uint8_t *bank = topre_pick_bank((const uint8_t *)(uintptr_t)SETTINGS_BANK_A,
                                           (const uint8_t *)(uintptr_t)SETTINGS_BANK_B);
     iwdg_feed();
+#if defined(RC1_VIAL)
+    /* vial.md 7.3: the stored keymap over the defaults (a torn slot's ECC error is cleared by the NMI handler). */
+    (void)vstore_load((const uint8_t *)(uintptr_t)VIAL_STORE_PAGE);
+#else
+    (void)keymap_reset_defaults();
+#endif
     usb_app_init(image_crc, bank);
     topre_load_calibration((const uint8_t *)(uintptr_t)IDENTITY_ADDR, bank);
     keys_init();
@@ -136,6 +148,7 @@ int main(void)
                 unplugged = true;
                 unplug_since = now;
             } else if ((uint32_t)(now - unplug_since) >= POWER_DEBOUNCE_MS) {
+                usb_app_vial_save_now(); /* on battery now: an edit from the last 500 ms is not lost */
                 cpu_system_reset();
             }
         } else {

@@ -1,11 +1,14 @@
 /*
- * Flash writes (flash-layout.md, updater-handoff.md). This image writes exactly one thing: the E0 boot record in
- * page 97 (0x08030800), by the safe append of flash-layout.md, from the E0 command or the safety net. Every erase
- * and program below refuses any address outside page 97, so a bug cannot reach the updater (pages 0-31), our own
- * image, the identity page or Topre's settings. Option bytes are never touched.
+ * Flash writes (flash-layout.md, updater-handoff.md, vial.md 7). This image writes exactly two pages:
+ *   - page 97 (0x08030800): the E0 boot record, by the safe append of flash-layout.md, from the E0 command or the
+ *     safety net;
+ *   - page 99 (0x08031800): the Vial store (vial/vial_store.c), the page A0.12 does not use.
+ * Every erase and program below refuses any other page, so a bug cannot reach the updater (pages 0-31), our own
+ * image, the identity page, the small journal or Topre's settings banks. Option bytes are never touched.
  *
- * Polled, with interrupts masked for the whole append (a page erase stalls the bus about 22 ms); the IWDG is fed
- * while the flash is busy.
+ * Polled. The E0 append masks interrupts for the whole append; the Vial store masks them around its erase and
+ * around each double word (a page erase stalls code fetch about 22 ms anyway). The IWDG is fed while the flash is
+ * busy.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -15,11 +18,16 @@
 #include "journal.h"
 #include "platform.h"
 #include "stm32l433_regs.h"
+#include "vial_store.h"
 
-#define PAGE_LO BOOT_RECORD_PAGE
-#define PAGE_HI (BOOT_RECORD_PAGE + FLASH_PAGE_SIZE)
-
-static bool in_boot_page(uint32_t addr, uint32_t len) { return addr >= PAGE_LO && addr + len <= PAGE_HI; }
+static bool in_page(uint32_t page, uint32_t addr, uint32_t len)
+{
+    return addr >= page && len <= FLASH_PAGE_SIZE && addr - page <= FLASH_PAGE_SIZE - len;
+}
+static bool in_boot_page(uint32_t addr, uint32_t len) { return in_page(BOOT_RECORD_PAGE, addr, len); }
+static bool in_vial_page(uint32_t addr, uint32_t len) { return in_page(VIAL_STORE_PAGE, addr, len); }
+/* The only two pages this image may write. */
+static bool writable(uint32_t addr, uint32_t len) { return in_boot_page(addr, len) || in_vial_page(addr, len); }
 
 static bool flash_wait(void)
 {
@@ -51,11 +59,13 @@ static void dcache_reset(void)
     FLASH_ACR = acr & ~FLASH_ACR_DCRST;
 }
 
-static bool erase_boot_page(void)
+static bool erase_page(uint32_t page_no)
 {
+    if (page_no != BOOT_RECORD_PAGE_NO && page_no != VIAL_STORE_PAGE_NO) {
+        return false;
+    }
     (void)flash_wait(); /* clears stale error flags (OPTVERR can be set after reset) */
-    FLASH_CR = (FLASH_CR & ~(FLASH_CR_PNB_Msk | FLASH_CR_PG)) | FLASH_CR_PER |
-               (BOOT_RECORD_PAGE_NO << FLASH_CR_PNB_Pos);
+    FLASH_CR = (FLASH_CR & ~(FLASH_CR_PNB_Msk | FLASH_CR_PG)) | FLASH_CR_PER | (page_no << FLASH_CR_PNB_Pos);
     FLASH_CR |= FLASH_CR_STRT;
     bool ok = flash_wait();
     FLASH_CR &= ~(FLASH_CR_PER | FLASH_CR_PNB_Msk);
@@ -64,7 +74,7 @@ static bool erase_boot_page(void)
 
 static bool program_dword(uint32_t addr, uint32_t lo, uint32_t hi)
 {
-    if (!in_boot_page(addr, 8u) || (addr & 7u)) {
+    if (!writable(addr, 8u) || (addr & 7u)) {
         return false;
     }
     (void)flash_wait();
@@ -92,7 +102,7 @@ bool flash_boot_record_handoff(void)
 
     flash_unlock();
     if (erase) {
-        ok = erase_boot_page();
+        ok = erase_page(BOOT_RECORD_PAGE_NO);
         dcache_reset();
     }
     /* 4: four double words in address order. */
@@ -114,10 +124,10 @@ bool flash_boot_record_handoff(void)
     return ok;
 }
 
-bool flash_zero_dword_in_boot_page(uint32_t addr)
+bool flash_zero_dword_recover(uint32_t addr)
 {
     addr &= ~7u;
-    if (!in_boot_page(addr, 8u)) {
+    if (!writable(addr, 8u)) {
         return false;
     }
     uint32_t primask = cpu_irq_save();
@@ -126,5 +136,39 @@ bool flash_zero_dword_in_boot_page(uint32_t addr)
     flash_lock();
     dcache_reset();
     cpu_irq_restore(primask);
+    return ok;
+}
+
+/* ---- the Vial store's hooks (vial/vial_store.h): page 99 only -------------------------------------------- */
+
+bool vstore_hook_erase(void)
+{
+    uint32_t primask = cpu_irq_save();
+    flash_unlock();
+    bool ok = erase_page(VIAL_STORE_PAGE_NO);
+    flash_lock();
+    dcache_reset();
+    cpu_irq_restore(primask);
+    return ok;
+}
+
+bool vstore_hook_program(uint32_t offset, const uint8_t *src, uint32_t len)
+{
+    if ((offset & 7u) || (len & 7u) || !in_vial_page(VIAL_STORE_PAGE + offset, len)) {
+        return false;
+    }
+    bool ok = true;
+    for (uint32_t i = 0; ok && i < len; i += 8u) {
+        uint32_t lo, hi;
+        memcpy(&lo, &src[i], 4);
+        memcpy(&hi, &src[i + 4u], 4);
+        uint32_t primask = cpu_irq_save();
+        flash_unlock();
+        ok = program_dword(VIAL_STORE_PAGE + offset + i, lo, hi);
+        flash_lock();
+        cpu_irq_restore(primask);
+        iwdg_feed();
+    }
+    dcache_reset();
     return ok;
 }

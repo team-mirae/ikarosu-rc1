@@ -1,10 +1,12 @@
 /*
- * USB descriptors (usb.md 4): 0853:031A, "Topre" / "REALFORCE C1H", no serial string, four HID interfaces with
- * A0.12's endpoints and report descriptors. Two builds (usb.md 5):
+ * USB descriptors (usb.md 4): 0853:031A, "Topre" / "REALFORCE C1H", four HID interfaces with A0.12's endpoints and
+ * report descriptors. Builds (usb.md 5):
  *   - RC1_STOCK_DESCRIPTORS: byte for byte as A0.12 (the base image of the rollout);
- *   - RC1_NKRO (feature 1, the default): the same except interface 1's report descriptor offset 31, 00 -> 02
- *     (Input Data,Var: the 232-bit NKRO bitmap, nkro.md 3).
- * The Vial interface (RC1_VIAL, feature 2) is not in these images.
+ *   - RC1_NKRO (feature 1): the same except interface 1's report descriptor offset 31, 00 -> 02 (Input Data,Var:
+ *     the 232-bit NKRO bitmap, nkro.md 3);
+ *   - RC1_NKRO + RC1_VIAL (feature 2, the default): also iSerialNumber 3 = "vial:f64c2b3c" and interface 4, Vial's
+ *     raw HID (usage page FF60, usage 61), EP 0x86 IN 32 and EP 0x07 OUT 64 (usb.md 4.2: a 32-byte request is then
+ *     a short packet and ends the transfer at once).
  *
  * SPDX-License-Identifier: MIT
  */
@@ -15,8 +17,8 @@
 #if defined(RC1_STOCK_DESCRIPTORS) == defined(RC1_NKRO)
 #error "build with exactly one of RC1_STOCK_DESCRIPTORS and RC1_NKRO"
 #endif
-#if defined(RC1_VIAL)
-#error "RC1_VIAL (feature 2) is not implemented yet"
+#if defined(RC1_VIAL) && !defined(RC1_NKRO)
+#error "RC1_VIAL needs RC1_NKRO (usb.md 5: the stock-descriptor build compiles Vial and NKRO out)"
 #endif
 
 #if defined(RC1_NKRO)
@@ -25,14 +27,25 @@
 #define NKRO_INPUT_FLAGS 0x00 /* offset 31: stock */
 #endif
 
-/* usb.md 4.1, stock: iSerialNumber 0. */
+#if defined(RC1_VIAL)
+#define SERIAL_INDEX 0x03 /* usb.md 4.1: "vial:f64c2b3c" */
+#define CONFIG_LEN   148u
+#define CONFIG_ITFS  0x05
+#else
+#define SERIAL_INDEX 0x00 /* stock */
+#define CONFIG_LEN   116u
+#define CONFIG_ITFS  0x04
+#endif
+
+/* usb.md 4.1: stock but for iSerialNumber (byte 16) in the Vial build. */
 static const uint8_t DEVICE[18] = {
-    0x12, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x08, 0x53, 0x08, 0x1A, 0x03, 0x01, 0x00, 0x01, 0x02, 0x00, 0x01,
+    0x12, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x08, 0x53, 0x08, 0x1A, 0x03, 0x01, 0x00, 0x01, 0x02, SERIAL_INDEX, 0x01,
 };
 
-/* usb.md 4.2, stock: 116 bytes, 4 interfaces, bus powered 500 mA, remote wakeup. */
-static const uint8_t CONFIG[116] = {
-    0x09, 0x02, 0x74, 0x00, 0x04, 0x01, 0x00, 0xA0, 0xFA,
+/* usb.md 4.2: stock 116 bytes, 4 interfaces, bus powered 500 mA, remote wakeup; the Vial build appends interface 4
+ * (148 bytes, 5 interfaces). */
+static const uint8_t CONFIG[CONFIG_LEN] = {
+    0x09, 0x02, (uint8_t)CONFIG_LEN, 0x00, CONFIG_ITFS, 0x01, 0x00, 0xA0, 0xFA,
     /* interface 0: boot keyboard, iInterface 5 */
     0x09, 0x04, 0x00, 0x00, 0x01, 0x03, 0x01, 0x01, 0x05,
     0x09, 0x21, 0x11, 0x01, 0x0F, 0x01, 0x22, 0x41, 0x00,
@@ -50,6 +63,13 @@ static const uint8_t CONFIG[116] = {
     0x09, 0x04, 0x03, 0x00, 0x01, 0x03, 0x01, 0x02, 0x00,
     0x09, 0x21, 0x11, 0x01, 0x0F, 0x01, 0x22, 0x57, 0x00,
     0x07, 0x05, 0x85, 0x03, 0x08, 0x00, 0x01,
+#if defined(RC1_VIAL)
+    /* interface 4: Vial / VIA raw HID, country 0 (not a keyboard) */
+    0x09, 0x04, 0x04, 0x00, 0x02, 0x03, 0x00, 0x00, 0x00,
+    0x09, 0x21, 0x11, 0x01, 0x00, 0x01, 0x22, 0x22, 0x00,
+    0x07, 0x05, 0x86, 0x03, 0x20, 0x00, 0x01,
+    0x07, 0x05, 0x07, 0x03, 0x40, 0x00, 0x01,
+#endif
 };
 
 /* usb.md 4.3. */
@@ -83,6 +103,14 @@ static const uint8_t REPORT_MOUSE[87] = {
     0x09, 0xF0, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x03, 0x81, 0x02, 0xC0, 0xC0,
 };
 
+#if defined(RC1_VIAL)
+/* usb.md 4.3: usage page FF60, usage 61, 32 bytes each way, no report ID. */
+static const uint8_t REPORT_VIAL[34] = {
+    0x06, 0x60, 0xFF, 0x09, 0x61, 0xA1, 0x01, 0x09, 0x62, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95,
+    0x20, 0x81, 0x02, 0x09, 0x63, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x20, 0x91, 0x02, 0xC0,
+};
+#endif
+
 const uint8_t *usb_desc_device(void) { return DEVICE; }
 
 const uint8_t *usb_desc_configuration(uint16_t *len)
@@ -106,12 +134,18 @@ const uint8_t *usb_desc_report(uint8_t itf, uint16_t *len)
     case ITF_MOUSE:
         *len = sizeof REPORT_MOUSE;
         return REPORT_MOUSE;
+#if defined(RC1_VIAL)
+    case ITF_VIAL:
+        *len = sizeof REPORT_VIAL;
+        return REPORT_VIAL;
+#endif
     default:
         return NULL;
     }
 }
 
-/* usb.md 4.4 (stock): 0 language, 1 manufacturer, 2 product, 5 interface 0's name; anything else STALLs. */
+/* usb.md 4.4: 0 language, 1 manufacturer, 2 product, 3 Vial's tag (Vial build only; never the unit's serial),
+ * 5 interface 0's name; anything else STALLs. */
 static const char *string_text(uint8_t index)
 {
     switch (index) {
@@ -119,6 +153,10 @@ static const char *string_text(uint8_t index)
         return "Topre";
     case 2:
         return "REALFORCE C1H";
+#if defined(RC1_VIAL)
+    case 3:
+        return "vial:f64c2b3c";
+#endif
     case 5:
         return "Keyboard";
     default:

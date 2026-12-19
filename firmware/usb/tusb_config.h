@@ -16,9 +16,9 @@
 #define CFG_TUD_MAX_SPEED          OPT_MODE_FULL_SPEED
 
 #define CFG_TUD_ENDPOINT0_SIZE     8  /* as A0.12 (usb.md 3) */
-#define CFG_TUD_ENDPPOINT_MAX      6  /* endpoint numbers 0-5 */
+#define CFG_TUD_ENDPPOINT_MAX      8  /* endpoint numbers 0-7: Vial IN 0x86, OUT 0x07 (usb.md 4.2) */
 #define CFG_TUD_TASK_QUEUE_SZ      16
-#define CFG_TUD_INTERFACE_MAX      4
+#define CFG_TUD_INTERFACE_MAX      5
 
 #define CFG_TUD_HID                0  /* usb/hid_class.c instead */
 #define CFG_TUD_CDC                0

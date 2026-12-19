@@ -19,11 +19,13 @@
 #define APP_SIZE            0x20000u    /* 128 KB, pages 32-95 */
 #define SETTINGS_BASE       0x08030000u
 #define IDENTITY_ADDR       0x08030000u /* page 96: read-only for us */
-#define BOOT_RECORD_PAGE    0x08030800u /* page 97: the only page we ever write (E0) */
+#define BOOT_RECORD_PAGE    0x08030800u /* page 97: written only by the E0 hand-off */
 #define SMALL_JOURNAL_PAGE  0x08031000u /* page 98: read-only for us */
+#define VIAL_STORE_PAGE     0x08031800u /* page 99: the Vial store (vial.md 7), unused by A0.12 */
 #define SETTINGS_BANK_A     0x08032000u /* pages 100-113: read-only for us */
 #define SETTINGS_BANK_B     0x08039000u /* pages 114-127: read-only for us */
 #define BOOT_RECORD_PAGE_NO 97u
+#define VIAL_STORE_PAGE_NO  99u
 
 /* ---- RCC (RM0394 6.4) ------------------------------------------------------------------------------------ */
 #define RCC_BASE            0x40021000u

@@ -28,8 +28,13 @@ static uint8_t s_rhport;
 /* IN endpoint sizes (usb.md 4.2). Every report fits one packet, and the FSDEV driver copies the first packet into
  * packet memory inside usbd_edpt_xfer, so the caller's buffer is not read after hidc_send returns (re-check when
  * TinyUSB is updated). */
+#if defined(RC1_VIAL)
+static const uint8_t IN_SIZE[ITF_COUNT] = {8u, 32u, 64u, 8u, 32u};
+#else
 static const uint8_t IN_SIZE[ITF_COUNT] = {8u, 32u, 64u, 8u};
-CFG_TUSB_MEM_ALIGN static uint8_t s_out_vendor[HID_EP_BUF];
+#endif
+/* One OUT buffer per interface (only the vendor channel and Vial have an OUT endpoint): both can be armed at once. */
+CFG_TUSB_MEM_ALIGN static uint8_t s_out[ITF_COUNT][HID_EP_BUF];
 CFG_TUSB_MEM_ALIGN hidc_ctrl_t hidc_ctrl;
 
 static bool arm_out(uint8_t itf)
@@ -38,7 +43,7 @@ static bool arm_out(uint8_t itf)
     if (!p->ep_out || p->out_armed) {
         return true;
     }
-    if (!usbd_edpt_xfer(s_rhport, p->ep_out, s_out_vendor, HID_EP_BUF, false)) {
+    if (!usbd_edpt_xfer(s_rhport, p->ep_out, s_out[itf], HID_EP_BUF, false)) {
         return false;
     }
     p->out_armed = true;
@@ -189,7 +194,7 @@ static bool hidc_xfer(uint8_t rhport, uint8_t ep, xfer_result_t result, uint32_t
             p->out_armed = false;
             bool rearm = true;
             if (result == XFER_RESULT_SUCCESS) { /* interrupt OUT: report ID 0, type Output */
-                rearm = usb_app_output(itf, 0, HID_RTYPE_OUTPUT, s_out_vendor, (uint16_t)bytes);
+                rearm = usb_app_output(itf, 0, HID_RTYPE_OUTPUT, s_out[itf], (uint16_t)bytes);
             }
             if (rearm) {
                 (void)arm_out(itf);
