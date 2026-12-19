@@ -131,7 +131,8 @@ ikarosu-rc1 is a patch or a full port. Steps run from least to most risk, as in 
 ([README][rc1-analysis]); nothing is written to the keyboard without the owner's OK ([CAUTION.md](../CAUTION.md)).
 
 - [ ] Photograph the bottom label (SKU, revision, serial; keep the serial out of git).
-- [ ] Read-only USB scan to confirm PID `031A`, bcdDevice and the interface layout.
+- [x] Read-only USB scan to confirm PID `031A`, bcdDevice and the interface layout. Done 2026-12-19: `031A`,
+  bcdDevice `0x0001`, four interfaces as in the X1P (openhhkb `analysis/realforce-rc1-jis/usb-scan-20261219.md`).
 - [ ] Read-only queries (`02`, `C1`, `C3`) to settle ROM block `0xBF` and RAM 157 and dump the stock keymap.
 - [ ] Passthrough capture of CONNECT with writes and `E0` to `E3` blocked.
 - [ ] Disassemble the SPI1 and I2C2 drivers in A0.12 to fingerprint the sensing ICs and the Bluetooth module from
