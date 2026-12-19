@@ -5,7 +5,7 @@
 #
 # Output (firmware/build/): ikarosu-rc1.elf/.bin/.map and ikarosu-rc1-<version>-c1hj.rfb, the container Topre's
 # updater installs (docs/spec/updater-handoff.md), packed by tools/pack_rfb.py with model tag C1HJ#### and the
-# Topre version A0.04 (0A 00 00 04, REENGINEER.md "Version A0.0n").
+# Topre version A0.05 (0A 00 00 05, REENGINEER.md "Version A0.0n").
 # RC1_VIAL=0 firmware/build.sh leaves Vial out (usb.md 5: the NKRO image of 0.2.0's shape); RC1_NKRO=0 RC1_VIAL=0
 # builds the stock-descriptor variant (keys on interface 0 only).
 #
@@ -23,7 +23,7 @@ else
   VERSION="$SEMVER-dev"
 fi
 VERSION="${RC1_VERSION:-$VERSION}"
-TOPRE_VERSION="${RC1_TOPRE_VERSION:-0x0A000004}"
+TOPRE_VERSION="${RC1_TOPRE_VERSION:-0x0A000005}"
 NKRO="${RC1_NKRO:-1}"
 VIAL="${RC1_VIAL:-$NKRO}"
 [[ "$NKRO" =~ ^[01]$ ]] || { echo "RC1_NKRO must be 0 or 1" >&2; exit 1; }
