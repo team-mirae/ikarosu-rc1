@@ -30,6 +30,12 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
    3. Support in [ikarosu.teammirae.com](https://ikarosu.teammirae.com), the remap app in the ikarosu repo.
    4. US ANSI compatibility (ANSI mode on the JIS board).
    5. The rest, including eco mode, power and Bluetooth.
+   6. [bada-tide](https://github.com/team-mirae/bada/blob/dev-latest/docs/bada-tide-v1.md) compatibility, low
+      priority (added 2026-12-20). This is the keyboard side of bada-tide v1 on the vendor channel, as dmk's
+      `HHKB_TIDE` does it on the Hybrid. An input method holds a RAM-only lease, receives the language keys as
+      events and may take them out of the USB report while the lease holds. The lease fails open: when it runs out,
+      nothing is taken and nothing stays behind in flash. bada-tide is our own protocol, so spec writers work from
+      its document, not from dmk's code.
 4. **Rollout** on the real RC1, one change per install, each with the user's OK, logged in
    `docs/hardware-log.md`:
    1. A0.12 repacked with one harmless byte changed, which proves the updater accepts a repacked image.
