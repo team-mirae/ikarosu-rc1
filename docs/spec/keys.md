@@ -29,8 +29,8 @@ Vial can edit, starting from A0.12's own default JIS keymap and Fn layer.
 ## 3. Inputs
 
 - Key edges `(index, pressed, time)` from the scanner, in order, at most one edge per key per scan.
-- A **presence chord** observer (ikarosu's `presence`): A S D F (indices 30, 31, 32, 33) held together for 2 s,
-  used by the Vial gate ([vial.md](vial.md) 6). Observers see edges before the keymap, as ikarosu.
+- No presence chord: the RC1 has no physical second factor ([vial.md](vial.md) 6, decided 2026-12-20). Observers
+  see edges before the keymap, as in ikarosu.
 - The ANSI observer ([ansi.md](ansi.md)).
 
 ## 4. Default keymaps

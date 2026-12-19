@@ -91,20 +91,18 @@ Combos are stored only (never acted on in v1), as ikarosu.
   7.6).
 - Positions with no key (index list in [keys.md](keys.md) 2) can be read and written like any other; they never fire.
 
-## 6. Unlock gate
+## 6. Unlock gate: none on the RC1 (decided 2026-12-20)
 
-Same rules as ikarosu's gate (`firmware/vial/vial_gate.c`, built on ikarosu's `presence` chord), with RC1 keys:
+**The RC1 has no physical second factor.** ikarosu's A S D F presence chord is not used: Vial is always unlocked,
+and writes, critical writes included, are accepted without a chord.
 
-- **Every write** (W in section 4) needs Vial to be unlocked. A write while locked is refused (`FF`, rest echo) and
-  starts a presence request.
-- **Unlock** = the presence chord: **A S D F** (indices 30-33) held together for **2 s** while a request is pending
-  (Vial's unlock dialog sends `FE 06`, then polls `FE 07`). The status LED shows the pending request (`indicators.md`:
-  proposed white, fast blink).
-- Locks again after **10 minutes** without a write, on Vial's lock (`FE 08`) and at every reset.
-- **Critical writes** (C): a change whose old or new keycode is in `4000`-`5FFF` (layer keys, layer-taps, old
-  QK_BOOT), `7000`-`7FFF` (custom, macros, RGB, MIDI, reset), `0066` (Power) or `00A5`-`00A7` (system
-  power/sleep/wake); and `0A`, `0B`. They need a fresh chord every time, even when unlocked; after one, critical
-  writes are accepted for 10 s.
+Reason (the user's decision): a gate that fails closed must have a way out. On the HHKB that way out is a DIP switch;
+the RC1 has none, so a gate stuck closed (a chord that cannot be completed, a broken key, a firmware bug) could only
+be undone by opening the case. Apply the same rule to any future gate on this keyboard: nothing may fail closed in a
+way that needs disassembly to undo.
+
+- `05` / `06` / `07` (unlock status, start, poll) report **unlocked**, no request in progress, and an empty unlock-key
+  list, so Vial never shows its unlock dialog. `08` (lock) is accepted and changes nothing.
 - `02 03` (switch matrix state, a keylogger primitive) is always refused.
 - RC1 difference: no DIP switches, so ikarosu's "SW1 confirms" path does not exist.
 
@@ -258,7 +256,7 @@ the keyboard as a plain VIA device and asks for a definition file.
 - Every request is answered within one USB task pass (no blocking), except `0B` (no answer, reset after the reply
   would have been sent: at most 10 ms later, so the host's transfer completes) and requests arriving during a flash
   save (delayed by up to ~30 ms).
-- Unlock chord: 2 s hold; unlock idle timeout 10 min; critical window 10 s; save delay 500 ms.
+- No unlock chord (section 6). Save delay 500 ms.
 
 ## 10. Test vectors
 
@@ -277,16 +275,16 @@ Requests and replies in hex, 32 bytes, trailing bytes omitted (echoed or zero as
 | `12 00 00 1C` | `12 00 00 1C 00 35 00 1E 00 1F 00 20 00 21 00 22 00 23 00 24 00 25 00 26 00 27 00 2D 00 2E 00 89` | layer 0, indices 0-13 |
 | `FE 00` | `06 00 00 00 F6 84 01 31 F1 9F 83 B9` | Vial protocol 6, keyboard ID |
 | `FE 01` | `5C 01 00 00` | definition size 348 |
-| `FE 05` (locked) | `00 00 01 0E 01 0F 02 00 02 01 FF …` | unlock keys A S D F |
-| `05 00 01 0E 00 05` (locked) | `FF 00 01 0E 00 05` | refused; presence request starts |
+| `FE 05` | `01 00 FF …` | unlocked, no request, no unlock keys (section 6) |
+| `05 00 01 0E 00 05` | `05 00 01 0E 00 05` | accepted with no chord (section 6) |
 | `02 03` | `FF` + 31 × `00` | matrix state refused |
 
 Host checks:
 
 1. vial.rocks and Vial desktop open the RC1 with no file and show the layout of 8.1 with the keymap of keys.md 4.
-2. Unlock with A S D F (2 s); change ¥ → W, it types W at once; unplug and replug: still W; `0A` (Reset keymap):
+2. No unlock dialog; change ¥ → W, it types W at once; unplug and replug: still W; `0A` (Reset keymap):
    ¥ again after replug.
-3. Changing Fn (MO(1)) asks for a fresh A S D F hold even while unlocked.
+3. Changing Fn (MO(1)) is accepted with no chord, like any other write.
 4. 200 requests in a row: 200 replies.
 5. After a Vial save, put A0.12 back with `openrealforce firmware-flash`: it boots, its CONNECT settings are as
    before; put ours back: the Vial keymap is still there (unless the updater erased the settings area, section 11).
@@ -300,4 +298,4 @@ Host checks:
 | What the `0x08031000` record holds (32 bytes, first byte `04`, ends `03 F8`). Not needed for Vial. | unknown |
 | ~~A0.12's `0x08032000`/`0x08039000` copies: which is primary.~~ Settled in [flash-layout.md](flash-layout.md) ("Settings banks": A unless B's sequence number is A's + 1; saves alternate). | static, emulated |
 | Bottom-row order and widths in the drawing. | guess |
-| Is the 10-minute unlock and the critical-write rule what the user wants on the RC1 (same as the HHKB)? | decision carried over from ikarosu |
+| Unlock gate on the RC1 | **decided 2026-12-20: none** (section 6) |

@@ -12,3 +12,6 @@ Every install on a real RC1, newest last. One change per install; the user check
   User: works. REALFORCE CONNECT 4.1.3 (in the VM, through the write-blocking passthrough) opened the keyboard:
   model C1HJ53, name RC1, A0.12, Japanese, battery 100 %, and its heatmap updated live while typing.
   **Both goals of the bring-up met: our image installs, and the CLI takes the keyboard back to stock.**
+- 2026-12-20: **firmware 0.2.0** (`ikarosu-rc1-0.2.0-c1hj.rfb`, A0.02, 20,136 B) installed with `ikarosu-rc1 flash`
+  from stock A0.12. Came back as `C1HJ53 A0.02`, unit number now read correctly. User: **LED green/blue; typing
+  works**, including JIS symbols ("The quick brown fox, jumps over; the lazy - dog, @@@"). First build that types.

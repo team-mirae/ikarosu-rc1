@@ -47,6 +47,9 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
 - **Equivalence for intended behaviour, not for bugs**, as in ikarosu.
 - **Version `A0.0n`** (2026-12-20). Our firmware reports `0A 00 00 0n` in `02` and in its `.rfb` footer: never newer
   than A0.12, so REALFORCE CONNECT will always install A0.12 over it (a second way back besides our CLI).
+- **No physical second factor (no A S D F chord) on the RC1** (2026-12-20, the user's call). Anything that fails
+  closed needs a way out; the RC1 has no DIP switch, so a stuck gate would need the case opened. Future decisions on
+  this keyboard: nothing may fail closed in a way that only disassembly undoes (`docs/spec/vial.md` section 6).
 - **Conservative scan rate** (2026-12-20, the user's call). Low latency is not a goal: scan no faster than A0.12
   (one pass per 2 ms) and keep its release confirmation (`docs/spec/ec-scan.md`, "Our scan rate").
 
