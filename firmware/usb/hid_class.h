@@ -33,6 +33,8 @@ bool usb_app_output(uint8_t itf, uint8_t report_id, uint8_t type, const uint8_t 
 bool usb_app_output_blocked(uint8_t itf);
 /* GET_REPORT contents (report ID byte first where the interface uses IDs); 0 = STALL. */
 uint16_t usb_app_get_report(uint8_t itf, uint8_t report_id, uint8_t type, uint8_t *buf, uint16_t max);
+/* SET_PROTOCOL was accepted on `itf` (0 boot, 1 report). */
+void usb_app_protocol(uint8_t itf, uint8_t protocol);
 /* An IN transfer finished. */
 void usb_app_in_complete(uint8_t itf);
 

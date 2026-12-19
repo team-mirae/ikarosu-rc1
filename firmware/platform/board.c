@@ -94,6 +94,12 @@ void board_led(uint8_t rgb, bool active)
     set_pin(GPIOB_BASE, 2, (rgb & LED_B) != 0u);
 }
 
+void board_led_enable(bool active)
+{
+    set_pin(GPIOC_BASE, 8, active);
+    set_pin(GPIOB_BASE, 1, active);
+}
+
 void board_usb_pins(void)
 {
     for (unsigned pin = 11; pin <= 12; pin++) {

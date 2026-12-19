@@ -5,7 +5,8 @@
 #
 # Output (firmware/build/): ikarosu-rc1.elf/.bin/.map and ikarosu-rc1-<version>-c1hj.rfb, the container Topre's
 # updater installs (docs/spec/updater-handoff.md), packed by tools/pack_rfb.py with model tag C1HJ#### and the
-# Topre version A0.01 (0A 00 00 01, REENGINEER.md "Version A0.0n").
+# Topre version A0.02 (0A 00 00 02, REENGINEER.md "Version A0.0n").
+# RC1_NKRO=0 firmware/build.sh builds the stock-descriptor variant (usb.md 5: keys on interface 0 only).
 #
 # Nothing here talks to a keyboard. Installing the .rfb is a separate step that needs the user's OK (CLAUDE.md).
 set -euo pipefail
@@ -21,18 +22,20 @@ else
   VERSION="$SEMVER-dev"
 fi
 VERSION="${RC1_VERSION:-$VERSION}"
-TOPRE_VERSION="${RC1_TOPRE_VERSION:-0x0A000001}"
+TOPRE_VERSION="${RC1_TOPRE_VERSION:-0x0A000002}"
+NKRO="${RC1_NKRO:-1}"
+[[ "$NKRO" =~ ^[01]$ ]] || { echo "RC1_NKRO must be 0 or 1" >&2; exit 1; }
 
 [[ -e "$FW/third_party/tinyusb/LICENSE" ]] || {
   echo "third_party/tinyusb missing: git submodule update --init firmware/third_party/tinyusb" >&2; exit 1; }
 
 rm -rf "$FW/build"
 mkdir -p "$FW/build"
-echo "version: $VERSION, Topre version: $TOPRE_VERSION"
-docker run --rm -e VERSION="$VERSION" -e TOPRE_VERSION="$TOPRE_VERSION" -v "$FW":/fw -w /fw ikarosu-toolchain bash -c '
+echo "version: $VERSION, Topre version: $TOPRE_VERSION, NKRO: $NKRO"
+docker run --rm -e VERSION="$VERSION" -e TOPRE_VERSION="$TOPRE_VERSION" -e NKRO="$NKRO" -v "$FW":/fw -w /fw ikarosu-toolchain bash -c '
   set -euo pipefail
   cmake -G Ninja -S . -B build -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake \
-        -DRC1_VERSION="$VERSION" -DRC1_TOPRE_VERSION="$TOPRE_VERSION" >/dev/null
+        -DRC1_VERSION="$VERSION" -DRC1_TOPRE_VERSION="$TOPRE_VERSION" -DRC1_NKRO="$NKRO" >/dev/null
   cmake --build build 2>&1 | grep -vE "^\[[0-9]+/[0-9]+\] (Building|Linking)" || true
   test -f build/ikarosu-rc1.bin
   arm-none-eabi-size build/ikarosu-rc1.elf

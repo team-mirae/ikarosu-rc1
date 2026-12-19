@@ -21,6 +21,8 @@
 #define IDENTITY_ADDR       0x08030000u /* page 96: read-only for us */
 #define BOOT_RECORD_PAGE    0x08030800u /* page 97: the only page we ever write (E0) */
 #define SMALL_JOURNAL_PAGE  0x08031000u /* page 98: read-only for us */
+#define SETTINGS_BANK_A     0x08032000u /* pages 100-113: read-only for us */
+#define SETTINGS_BANK_B     0x08039000u /* pages 114-127: read-only for us */
 #define BOOT_RECORD_PAGE_NO 97u
 
 /* ---- RCC (RM0394 6.4) ------------------------------------------------------------------------------------ */
@@ -130,6 +132,56 @@
 #define GPIO_BSRR(p)        REG32((p) + 0x18u)
 #define GPIO_AFRL(p)        REG32((p) + 0x20u)
 #define GPIO_AFRH(p)        REG32((p) + 0x24u)
+#define GPIO_BRR(p)         REG32((p) + 0x28u)
+
+/* ---- ADC1 (RM0394 16.6) and its common registers ------------------------------------------------------- */
+#define RCC_AHB2_ADC        (1u << 13)
+#define RCC_CCIPR_ADCSEL_Msk (3u << 28)
+#define RCC_CCIPR_ADCSEL_SYSCLK (3u << 28)
+#define ADC1_BASE           0x50040000u
+#define ADC_ISR             REG32(ADC1_BASE + 0x00u)
+#define ADC_IER             REG32(ADC1_BASE + 0x04u)
+#define ADC_CR              REG32(ADC1_BASE + 0x08u)
+#define ADC_CFGR            REG32(ADC1_BASE + 0x0Cu)
+#define ADC_CFGR2           REG32(ADC1_BASE + 0x10u)
+#define ADC_SMPR1           REG32(ADC1_BASE + 0x14u)
+#define ADC_SMPR2           REG32(ADC1_BASE + 0x18u)
+#define ADC_SQR1            REG32(ADC1_BASE + 0x30u)
+#define ADC_DR              REG32(ADC1_BASE + 0x40u)
+#define ADC_DIFSEL          REG32(ADC1_BASE + 0xB0u)
+#define ADC_CCR             REG32(ADC1_BASE + 0x308u)
+#define ADC_ISR_ADRDY       (1u << 0)
+#define ADC_ISR_EOC         (1u << 2)
+#define ADC_CR_ADEN         (1u << 0)
+#define ADC_CR_ADDIS        (1u << 1)
+#define ADC_CR_ADSTART      (1u << 2)
+#define ADC_CR_ADVREGEN     (1u << 28)
+#define ADC_CR_DEEPPWD      (1u << 29)
+#define ADC_CFGR_AUTDLY     (1u << 14)
+
+/* ---- TIM7, basic timer (RM0394 30) ---------------------------------------------------------------------- */
+#define RCC_APB1R1_TIM7     (1u << 5)
+#define TIM7_BASE           0x40001400u
+#define TIM7_CR1            REG32(TIM7_BASE + 0x00u)
+#define TIM7_DIER           REG32(TIM7_BASE + 0x0Cu)
+#define TIM7_SR             REG32(TIM7_BASE + 0x10u)
+#define TIM7_EGR            REG32(TIM7_BASE + 0x14u)
+#define TIM7_CNT            REG32(TIM7_BASE + 0x24u)
+#define TIM7_PSC            REG32(TIM7_BASE + 0x28u)
+#define TIM7_ARR            REG32(TIM7_BASE + 0x2Cu)
+#define TIM_CR1_CEN         (1u << 0)
+#define TIM_CR1_URS         (1u << 2)
+#define TIM_DIER_UIE        (1u << 0)
+#define TIM_SR_UIF          (1u << 0)
+#define TIM_EGR_UG          (1u << 0)
+#define TIM7_IRQ            55u
+
+/* ---- DWT cycle counter (Arm DDI 0403) ------------------------------------------------------------------- */
+#define DEMCR               REG32(0xE000EDFCu)
+#define DEMCR_TRCENA        (1u << 24)
+#define DWT_CTRL            REG32(0xE0001000u)
+#define DWT_CYCCNT          REG32(0xE0001004u)
+#define DWT_CTRL_CYCCNTENA  (1u << 0)
 
 /* ---- USB FS device, CRS, IWDG ---------------------------------------------------------------------------- */
 #define USB_REG_BASE        0x40006800u

@@ -1,7 +1,10 @@
 /*
- * USB descriptors, byte for byte as A0.12 sends them (usb.md 4, build option RC1_STOCK_DESCRIPTORS, the base image
- * of the rollout): 0853:031A, "Topre" / "REALFORCE C1H", no serial string, four HID interfaces with A0.12's
- * endpoints and report descriptors. NKRO (interface 1 offset 31) and the Vial interface are not in this image.
+ * USB descriptors (usb.md 4): 0853:031A, "Topre" / "REALFORCE C1H", no serial string, four HID interfaces with
+ * A0.12's endpoints and report descriptors. Two builds (usb.md 5):
+ *   - RC1_STOCK_DESCRIPTORS: byte for byte as A0.12 (the base image of the rollout);
+ *   - RC1_NKRO (feature 1, the default): the same except interface 1's report descriptor offset 31, 00 -> 02
+ *     (Input Data,Var: the 232-bit NKRO bitmap, nkro.md 3).
+ * The Vial interface (RC1_VIAL, feature 2) is not in these images.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -9,8 +12,17 @@
 
 #include <stddef.h>
 
-#if !defined(RC1_STOCK_DESCRIPTORS)
-#error "only RC1_STOCK_DESCRIPTORS is implemented (bring-up image): RC1_NKRO and RC1_VIAL come later"
+#if defined(RC1_STOCK_DESCRIPTORS) == defined(RC1_NKRO)
+#error "build with exactly one of RC1_STOCK_DESCRIPTORS and RC1_NKRO"
+#endif
+#if defined(RC1_VIAL)
+#error "RC1_VIAL (feature 2) is not implemented yet"
+#endif
+
+#if defined(RC1_NKRO)
+#define NKRO_INPUT_FLAGS 0x02 /* offset 31: Data,Var */
+#else
+#define NKRO_INPUT_FLAGS 0x00 /* offset 31: stock */
 #endif
 
 /* usb.md 4.1, stock: iSerialNumber 0. */
@@ -50,7 +62,7 @@ static const uint8_t REPORT_KEYBOARD[65] = {
 
 static const uint8_t REPORT_NKRO[106] = {
     0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01, 0x05, 0x07, 0x15, 0x00, 0x25, 0x01, 0x95, 0x01, 0x75, 0x08,
-    0x81, 0x03, 0x95, 0xE8, 0x75, 0x01, 0x05, 0x07, 0x19, 0x00, 0x29, 0xE7, 0x81, 0x00 /* offset 31: stock */,
+    0x81, 0x03, 0x95, 0xE8, 0x75, 0x01, 0x05, 0x07, 0x19, 0x00, 0x29, 0xE7, 0x81, NKRO_INPUT_FLAGS /* offset 31 */,
     0xC0, 0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x02, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x14, 0x09,
     0x6F, 0x09, 0x70, 0x09, 0xB5, 0x09, 0xB6, 0x09, 0xB7, 0x09, 0xB8, 0x09, 0xCD, 0x09, 0xE2, 0x09, 0xEA, 0x09,
     0xE9, 0x0A, 0x23, 0x02, 0x0A, 0x2A, 0x02, 0x0A, 0x83, 0x01, 0x0A, 0x8A, 0x01, 0x0A, 0x92, 0x01, 0x0A, 0x94,

@@ -1,5 +1,5 @@
 /*
- * Platform services for the bring-up image (platform.md, flash-layout.md, updater-handoff.md, power.md,
+ * Platform services (platform.md, ec-scan.md, flash-layout.md, updater-handoff.md, power.md,
  * indicators.md).
  *
  * SPDX-License-Identifier: MIT
@@ -9,6 +9,8 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+
+#include "matrix.h"
 
 /* ---- clocks (clock.c, platform.md "Clocks") --------------------------------------------------------------- */
 void clock_to_msi(void);    /* from any state: SYSCLK = MSI 4 MHz, PLL off. Safe at entry (no reset state assumed) */
@@ -30,8 +32,20 @@ bool board_usb_power(void);       /* PC6 low = USB power present (power.md 2) */
 void board_power_up(void);        /* PB15 high, PB0 low, 60 ms, PB12 high (platform.md power-up order) */
 void board_power_down_state(void);/* PB0 high, PB12 low, PB15 low (power.md 6.4 power-down end state) */
 void board_led(uint8_t rgb, bool active); /* channels (core/led.h), PC8/PB1 enable while a pattern is active */
+void board_led_enable(bool active);       /* PC8/PB1 only: the scan drives the channels while it runs */
 void board_usb_pins(void);        /* PA11/PA12 AF10 */
 void board_usb_detach(void);      /* clear the D+ pull-up if the USB peripheral is clocked */
+
+/* ---- EC scan (scan.c, ec-scan.md) ------------------------------------------------------------------------ */
+/* Key-sensing supply, idle pins, ADC1, then TIM7 starts one channel slot every 125 us (a pass every 2 ms). False if
+ * the ADC did not become ready (no scan then; USB and the vendor channel still run). */
+bool scan_start(void);
+/* Copy the latest finished pass (matrix_cells order) if it is newer than *seen; *seen = its pass number. */
+bool scan_take(uint16_t raw[MATRIX_CELLS], uint32_t *seen);
+void scan_set_led(uint8_t rgb); /* shown between slots; red and blue are blanked during every slot */
+bool scan_running(void);
+uint32_t scan_passes(void);
+uint32_t scan_adc_timeouts(void);
 
 /* ---- flash (flash.c, flash-layout.md) -------------------------------------------------------------------- */
 /* E0 boot record: safe append to page 97 with byte 2 = 1, read back and verify (updater-handoff.md steps 2-4).

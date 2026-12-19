@@ -31,13 +31,14 @@ void UsageFault_Handler(void);
 void Default_Handler(void);
 void SysTick_Handler(void);
 void USB_IRQHandler(void);
+void TIM7_IRQHandler(void);
 __attribute__((noreturn, used)) void reset_c(void);
 __attribute__((noreturn, used)) void fault_c(void);
 __attribute__((noreturn, used)) void nmi_c(void);
 
 typedef void (*vector_t)(void);
 
-#pragma GCC diagnostic ignored "-Woverride-init" /* USB_FS overrides the range below */
+#pragma GCC diagnostic ignored "-Woverride-init" /* USB_FS and TIM7 override the range below */
 
 #define IRQ_COUNT 83u /* STM32L43x: IRQ 0-82 (FPU) */
 
@@ -55,6 +56,7 @@ __attribute__((section(".isr_vector"), used)) const vector_t vector_table[16u + 
     [15] = SysTick_Handler,
     [16 ... 16u + IRQ_COUNT - 1u] = Default_Handler,
     [16u + USB_FS_IRQ] = USB_IRQHandler,
+    [16u + TIM7_IRQ] = TIM7_IRQHandler,
 };
 
 /* Entry from the updater (or a debugger): our own stack and CONTROL before any C. */

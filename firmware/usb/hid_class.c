@@ -168,6 +168,7 @@ static bool hidc_control(uint8_t rhport, uint8_t stage, tusb_control_request_t c
         }
         if (stage == CONTROL_STAGE_ACK) {
             p->protocol = (uint8_t)req->wValue;
+            usb_app_protocol(itf, p->protocol);
         }
         return true;
     default:

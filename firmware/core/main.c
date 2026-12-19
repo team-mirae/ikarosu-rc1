@@ -1,8 +1,10 @@
 /*
- * ikarosu-rc1 bring-up image (firmware/README.md): a super-loop, no RTOS.
+ * ikarosu-rc1 0.2.0, "it types over USB" (firmware/README.md): a super-loop, no RTOS.
  *
- * On USB power (PC6 low): power-up rail sequence, 80 MHz in voltage range 1, USB with A0.12's descriptors, the
- * vendor channel (01, 02, C1, C3, E0; everything else refused), the bring-up LED pattern, and the safety net:
+ * On USB power (PC6 low): power-up rail sequence, 80 MHz in voltage range 1, USB with A0.12's descriptors (NKRO
+ * build: interface 1 offset 31 = 02), the EC scan (one pass every 2 ms in TIM7's interrupt), calibration and edge
+ * confirmation per pass, the JIS base and Fn layers, boot/NKRO/consumer reports, remote wakeup, the vendor channel
+ * (01, 02, C1, C3 incl. live key blocks 0-127, E0; everything else refused), the LED pattern, and the safety net:
  *   - USB not configured within 20 s of start  -> hand off to Topre's updater (E0 record, reset);
  *   - any fault or unexpected interrupt         -> the same (platform/startup.c);
  *   - the previous reset was the IWDG's         -> the same, at once;
@@ -14,11 +16,14 @@
  */
 #include <stdint.h>
 
+#include "calib.h"
 #include "cpu.h"
 #include "crc16.h"
+#include "keys.h"
 #include "led.h"
 #include "platform.h"
 #include "stm32l433_regs.h"
+#include "topre.h"
 #include "usb_app.h"
 #include "rc1_version.h"
 
@@ -28,7 +33,7 @@
 
 /* Found in the image by a dump or a hex editor: which build this is. */
 __attribute__((section(".rodata.rc1_identity"), used)) const char rc1_identity[] =
-    "ikarosu-rc1|C1HJ|bring-up|" RC1_VERSION_STRING;
+    "ikarosu-rc1|C1HJ|typing|" RC1_VERSION_STRING;
 
 /* PC6 must read the same for BOOT_SAMPLE_MS in a row (1 ms steps) before we decide the mode. */
 static bool usb_power_at_boot(void)
@@ -43,6 +48,15 @@ static bool usb_power_at_boot(void)
         }
     }
     return v;
+}
+
+/* A confirmed key edge from the calibration (core/calib.c) into the key engine. */
+static void key_edge(uint8_t key, bool pressed)
+{
+    keys_edge(key, pressed);
+    if (pressed) {
+        usb_app_key_pressed();
+    }
 }
 
 __attribute__((noreturn)) static void battery_idle(void)
@@ -88,7 +102,18 @@ int main(void)
     clock_to_80mhz();
     systick_start(clock_hclk(), 1u);
     uint16_t image_crc = crc16_mcrf4xx((const uint8_t *)(uintptr_t)APP_BASE, APP_SIZE);
-    usb_app_init(image_crc);
+    /* Topre's settings, read-only (flash-layout.md): the bank A0.12 would load, then the calibration inputs it
+     * stores (parameters on the identity page, APC points and maps in the bank; stock values where absent). */
+    const uint8_t *bank = topre_pick_bank((const uint8_t *)(uintptr_t)SETTINGS_BANK_A,
+                                          (const uint8_t *)(uintptr_t)SETTINGS_BANK_B);
+    iwdg_feed();
+    usb_app_init(image_crc, bank);
+    topre_load_calibration((const uint8_t *)(uintptr_t)IDENTITY_ADDR, bank);
+    keys_init();
+    bool scanning = scan_start();
+    uint16_t raw[MATRIX_CELLS];
+    uint32_t pass_seen = 0;
+    bool led_enabled = false;
 
     led_state_t led = LED_WAIT_HOST;
     uint32_t led_t0 = millis();
@@ -97,6 +122,9 @@ int main(void)
 
     for (;;) {
         iwdg_feed();
+        if (scanning && scan_take(raw, &pass_seen)) {
+            calib_pass(raw, key_edge); /* every key, in key-index order; edges go to the key engine and the queue */
+        }
         usb_app_task();
         uint32_t now = millis();
 
@@ -135,8 +163,17 @@ int main(void)
             led = want;
             led_t0 = now;
         }
-        board_led(led_pattern(led, now - led_t0), led != LED_OFF);
+        uint8_t rgb = led_pattern(led, now - led_t0);
+        if (scanning) {
+            scan_set_led(rgb); /* shown between the scan's slots */
+            if (led_enabled != (led != LED_OFF)) {
+                led_enabled = led != LED_OFF;
+                board_led_enable(led_enabled);
+            }
+        } else {
+            board_led(rgb, led != LED_OFF);
+        }
 
-        cpu_wfi(); /* SysTick (1 ms) or USB wakes us */
+        cpu_wfi(); /* TIM7 (125 us), SysTick (1 ms) or USB wakes us */
     }
 }

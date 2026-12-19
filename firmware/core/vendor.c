@@ -9,11 +9,10 @@
 
 #include <string.h>
 
-#include "journal.h"
+#include "topre.h"
 
 #define STATUS_OK      0u
 #define STATUS_REFUSED 1u
-#define IDENTITY_LEN   160u
 #define BLOCK_LEN      32u
 
 static bool s_armed;
@@ -33,43 +32,17 @@ static void reply_head(uint8_t *r, uint8_t cmd, uint8_t status, uint8_t m)
     r[5] = m;
 }
 
-/* Model bytes 0-7 for 02 and ROM block 0: the identity block's, or C1HJ0000 when bytes 0-3 are not "C1HJ"
- * (vendor-protocol.md, "02 device info": our own rule). */
-static void model_bytes(uint8_t out[8])
-{
-    const uint8_t *id = vendor_hook_identity();
-    if (memcmp(id, "C1HJ", 4) == 0) {
-        memcpy(out, id, 8);
-    } else {
-        memcpy(out, "C1HJ0000", 8);
-    }
-}
-
+/* C1 n: every block from Topre's pages, exactly as flash-layout.md "ROM blocks" maps them (core/topre.c). */
 static void rom_block(uint8_t block, uint8_t out[BLOCK_LEN])
 {
-    memset(out, 0, BLOCK_LEN);
-    if (block < IDENTITY_LEN / BLOCK_LEN) { /* 0-4: the identity page verbatim */
-        memcpy(out, vendor_hook_identity() + (unsigned)block * BLOCK_LEN, BLOCK_LEN);
-        if (block == 0u) {
-            model_bytes(out);
-        }
-    } else if (block == ROM_BLOCK_SMALL_JOURNAL) { /* current small-journal record, bytes 0-4 */
-        uint8_t rec[JOURNAL_SLOT_SIZE];
-        journal_read_current(vendor_hook_small_journal_page(), rec);
-        memcpy(out, rec, 5);
-    } else if (block == ROM_BLOCK_BOOT_STATUS) { /* flag, 0, application CRC big-endian */
-        uint8_t rec[JOURNAL_SLOT_SIZE];
-        journal_read_current(vendor_hook_boot_record_page(), rec);
-        uint16_t crc = (uint16_t)(rec[BOOT_REC_CRC_LO] | (rec[BOOT_REC_CRC_LO + 1u] << 8));
-        if (crc == 0u) {
-            crc = vendor_hook_image_crc(); /* CONNECT drops a device whose CRC reads zero */
-        }
-        out[0] = rec[BOOT_REC_FLAG];
-        out[1] = 0u;
-        out[2] = (uint8_t)(crc >> 8);
-        out[3] = (uint8_t)crc;
-    }
-    /* every other block, 5-189 and 192-255: 32 zero bytes */
+    const topre_sources_t src = {
+        .identity = vendor_hook_identity(),
+        .bank = vendor_hook_settings_bank(),
+        .boot_page = vendor_hook_boot_record_page(),
+        .small_journal = vendor_hook_small_journal_page(),
+        .image_crc = vendor_hook_image_crc(),
+    };
+    topre_rom_block(block, &src, out);
 }
 
 vendor_result_t vendor_handle(const uint8_t *req_in, uint16_t len, uint8_t reply[VENDOR_REPORT_LEN])
@@ -90,7 +63,7 @@ vendor_result_t vendor_handle(const uint8_t *req_in, uint16_t len, uint8_t reply
 
     case VCMD_INFO:
         reply_head(reply, cmd, STATUS_OK, 12);
-        model_bytes(&reply[6]);
+        topre_model(vendor_hook_identity(), &reply[6]); /* C1HJ0000 unless bytes 0-2 are "C1H" */
         reply[14] = (uint8_t)(RC1_TOPRE_VERSION >> 24);
         reply[15] = (uint8_t)(RC1_TOPRE_VERSION >> 16);
         reply[16] = (uint8_t)(RC1_TOPRE_VERSION >> 8);
@@ -103,7 +76,10 @@ vendor_result_t vendor_handle(const uint8_t *req_in, uint16_t len, uint8_t reply
         return VENDOR_REPLY;
 
     case VCMD_RAM_READ:
-        if (arg == RAM_BLOCK_MODEL_CODE) {
+        if (arg < RAM_BLOCK_LIVE_KEYS) {
+            reply_head(reply, cmd, STATUS_OK, RAM_BLOCK_LIVE_LEN);
+            vendor_hook_live_block(arg, &reply[6]);
+        } else if (arg == RAM_BLOCK_MODEL_CODE) {
             reply_head(reply, cmd, STATUS_OK, 1);
             reply[6] = RC1_MODEL_CODE;
         } else if (arg >= 158u && arg <= 160u) { /* BT slot, battery, last slot: not known in this image */

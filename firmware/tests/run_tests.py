@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Host tests for the ikarosu-rc1 firmware (firmware/).
 
-1. C tests (tests/host_core_test.c) with the host compiler: vendor channel replies, journal and boot-record format,
-   CRC, LED patterns, against the test vectors in docs/spec/.
+1. C tests with the host compiler, against the test vectors in docs/spec/:
+   - tests/host_core_test.c: vendor channel replies, journal and boot-record format, CRC, LED patterns;
+   - tests/host_keys_test.c: the scan sequence against a register model (tests/scan_io.h), calibration, keys and
+     the Fn layer, report bytes and the report pipeline, a replayed fast-typing sequence.
 2. The .rfb packer (tools/pack_rfb.py) against updater-handoff.md's vectors.
 3. If a build exists (firmware/build/), checks on it: vector table, identity string, sizes, the packed .rfb.
 
@@ -28,22 +30,29 @@ def check(cond, msg):
         print("FAIL", msg)
 
 
+C_TESTS = {
+    "host_core_test": ("vendor.c", "topre.c", "calib.c", "matrix.c", "journal.c", "crc16.c", "led.c"),
+    "host_keys_test": ("scan_seq.c", "matrix.c", "calib.c", "keymap.c", "keys.c", "report.c"),
+}
+
+
 def host_c_tests():
     cc = os.environ.get("CC", "cc")
-    srcs = [os.path.join(HERE, "host_core_test.c")] + [os.path.join(FW, "core", f) for f in
-                                                        ("vendor.c", "journal.c", "crc16.c", "led.c")]
-    with tempfile.TemporaryDirectory() as tmp:
-        exe = os.path.join(tmp, "host_core_test")
-        cmd = [cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + os.path.join(FW, "core"), *srcs,
-               "-o", exe]
-        r = subprocess.run(cmd, capture_output=True, text=True)
-        if r.returncode:
-            print(r.stdout, r.stderr)
-            check(False, "host C tests: compile failed")
-            return
-        r = subprocess.run([exe], capture_output=True, text=True)
-        print(r.stdout.rstrip())
-        check(r.returncode == 0, "host C tests failed")
+    for name, core in C_TESTS.items():
+        srcs = [os.path.join(HERE, name + ".c")] + [os.path.join(FW, "core", f) for f in core]
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, name)
+            # tests/ first: its scan_io.h is the register model standing in for platform/scan_io.h
+            cmd = [cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + HERE,
+                   "-I" + os.path.join(FW, "core"), *srcs, "-o", exe]
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            if r.returncode:
+                print(r.stdout, r.stderr)
+                check(False, f"{name}: compile failed")
+                continue
+            r = subprocess.run([exe], capture_output=True, text=True)
+            print(r.stdout.rstrip())
+            check(r.returncode == 0, f"{name} failed")
 
 
 def packer_tests():
@@ -104,6 +113,7 @@ def build_tests():
     elf = Elf32(os.path.join(b, "ikarosu-rc1.elf"))
     check(vec[16 + 67] == elf.symbol("USB_IRQHandler")["value"] | 1, "IRQ 67 (USB FS) -> USB_IRQHandler")
     check(vec[15] == elf.symbol("SysTick_Handler")["value"] | 1, "SysTick vector")
+    check(vec[16 + 55] == elf.symbol("TIM7_IRQHandler")["value"] | 1, "IRQ 55 (TIM7) -> TIM7_IRQHandler (the scan)")
     check(vec[3] == elf.symbol("HardFault_Handler")["value"] | 1, "HardFault vector")
     check(len(img) <= 0x20000, "image fits the application region")
     check(img.count(b"ikarosu-rc1|C1HJ|") == 1, "identity string once")
