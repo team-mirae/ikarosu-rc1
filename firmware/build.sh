@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Build the ikarosu-rc1 clean-room firmware (firmware/) in the ikarosu-toolchain Docker image, as ikarosu does.
+#
+#   firmware/build.sh
+#
+# Output (firmware/build/): ikarosu-rc1.elf/.bin/.map and ikarosu-rc1-<version>-c1hj.rfb, the container Topre's
+# updater installs (docs/spec/updater-handoff.md), packed by tools/pack_rfb.py with model tag C1HJ#### and the
+# Topre version A0.01 (0A 00 00 01, REENGINEER.md "Version A0.0n").
+#
+# Nothing here talks to a keyboard. Installing the .rfb is a separate step that needs the user's OK (CLAUDE.md).
+set -euo pipefail
+FW="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# firmware/VERSION (semantic version, bumped by hand per release), then the commit: 0.1.0-abc1234, or 0.1.0-dev.
+SEMVER="$(tr -d ' \n' < "$FW/VERSION")"
+[[ "$SEMVER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "firmware/VERSION must be x.y.z, not '$SEMVER'" >&2; exit 1; }
+if HASH="$(git -C "$FW" rev-parse --short=7 HEAD 2>/dev/null)"; then
+  VERSION="$SEMVER-$HASH"
+  git -C "$FW" diff --quiet HEAD -- . 2>/dev/null || VERSION="$VERSION-dirty"
+else
+  VERSION="$SEMVER-dev"
+fi
+VERSION="${RC1_VERSION:-$VERSION}"
+TOPRE_VERSION="${RC1_TOPRE_VERSION:-0x0A000001}"
+
+[[ -e "$FW/third_party/tinyusb/LICENSE" ]] || {
+  echo "third_party/tinyusb missing: git submodule update --init firmware/third_party/tinyusb" >&2; exit 1; }
+
+rm -rf "$FW/build"
+mkdir -p "$FW/build"
+echo "version: $VERSION, Topre version: $TOPRE_VERSION"
+docker run --rm -e VERSION="$VERSION" -e TOPRE_VERSION="$TOPRE_VERSION" -v "$FW":/fw -w /fw ikarosu-toolchain bash -c '
+  set -euo pipefail
+  cmake -G Ninja -S . -B build -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake \
+        -DRC1_VERSION="$VERSION" -DRC1_TOPRE_VERSION="$TOPRE_VERSION" >/dev/null
+  cmake --build build 2>&1 | grep -vE "^\[[0-9]+/[0-9]+\] (Building|Linking)" || true
+  test -f build/ikarosu-rc1.bin
+  arm-none-eabi-size build/ikarosu-rc1.elf
+'
+RFB="$FW/build/ikarosu-rc1-$SEMVER-c1hj.rfb"
+python3 "$FW/tools/pack_rfb.py" "$FW/build/ikarosu-rc1.bin" --model C1HJ \
+  --version "$(printf '%08X' "$TOPRE_VERSION")" --out "$RFB"
+ls -l "$FW/build/ikarosu-rc1.elf" "$FW/build/ikarosu-rc1.bin" "$RFB"

@@ -11,6 +11,12 @@
 
 Read [CAUTION.md](CAUTION.md) before installing anything.
 
+## CLI
+
+[`ikarosu-rc1`](docs/cli.md) (`cli/`, Rust) lists RC1s, checks `.rfb` files, builds ikarosu-rc1 and installs it, or
+Topre's official A0.12 to return to stock (`ikarosu-rc1 flash vendor/C1HJ_verA012.rfb`), with the update sequence
+openrealforce used on our RC1. `IKAROSU_RC1_VIRTUAL=builtin` tries it on a virtual RC1.
+
 ## License
 
 [MIT](LICENSE).
