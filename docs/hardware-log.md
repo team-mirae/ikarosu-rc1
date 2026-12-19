@@ -14,4 +14,4 @@ Every install on a real RC1, newest last. One change per install; the user check
   **Both goals of the bring-up met: our image installs, and the CLI takes the keyboard back to stock.**
 - 2026-12-20: **firmware 0.2.0** (`ikarosu-rc1-0.2.0-c1hj.rfb`, A0.02, 20,136 B) installed with `ikarosu-rc1 flash`
   from stock A0.12. Came back as `C1HJ53 A0.02`, unit number now read correctly. User: **LED green/blue; typing
-  works**, including JIS symbols ("The quick brown fox, jumps over; the lazy - dog, @@@"). First build that types.
+  works**, including JIS symbols ("The quick brown fox, jumps over; the lazy - dog, @@@"). First build that types. User: the Fn layer works too.
