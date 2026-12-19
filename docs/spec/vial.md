@@ -193,22 +193,23 @@ settings area during an update (section 11).
  "matrix": {"rows": 8, "cols": 16},
  "customKeycodes": [],
  "layouts": {"keymap": [
-  ["6,13", {"x": 0.5}, "6,15", "7,0", "7,1", "7,2", "7,3", "7,4", "7,5", "7,6", "7,7", "7,8", "7,9", "7,10", {"x": 0.5}, "4,11"],
+  ["6,13", {"x": 0.25}, "6,15", "7,0", "7,1", "7,2", {"x": 0.25}, "7,3", "7,4", "7,5", "7,6", {"x": 0.25}, "7,7", "7,8", "7,9", "7,10", {"x": 0.25}, "4,11"],
   ["0,0", "0,1", "0,2", "0,3", "0,4", "0,5", "0,6", "0,7", "0,8", "0,9", "0,10", "0,11", "0,12", "0,13", "0,14"],
   [{"w": 1.5}, "0,15", "1,0", "1,1", "1,2", "1,3", "1,4", "1,5", "1,6", "1,7", "1,8", "1,9", "1,10", "1,11", {"x": 0.25, "w": 1.25, "h": 2, "w2": 1.5, "h2": 1, "x2": -0.25}, "2,10"],
   [{"w": 1.75}, "1,13", "1,14", "1,15", "2,0", "2,1", "2,2", "2,3", "2,4", "2,5", "2,6", "2,7", "2,8", "2,9"],
-  [{"w": 2}, "2,11", "2,13", "2,14", "2,15", "3,0", "3,1", "3,2", "3,3", "3,4", "3,5", "3,6", "3,8", "5,2", "3,7"],
-  [{"w": 1.25}, "3,9", "4,5", "4,3", "3,11", "4,0", {"w": 3.25}, "3,12", "4,1", {"w": 1.25}, "4,2", {"w": 1.25}, "3,15", "4,14", "5,3", "5,8"]
+  [{"w": 2}, "2,11", "2,13", "2,14", "2,15", "3,0", "3,1", "3,2", "3,3", "3,4", "3,5", "3,6", "3,7", "5,2", "3,8"],
+  ["3,9", "4,5", "4,3", "3,11", "4,0", {"w": 3.5}, "3,12", "4,1", {"w": 1.25}, "4,2", {"w": 1.25}, "3,15", "4,14", "5,3", "5,8"]
  ]}
 }
 ```
 
 - Labels are `"row,col"` = key index `row × 16 + col` ([keys.md](keys.md) 2). 82 keys, each once.
-- Rows, top to bottom: Esc, F1-F12, Del (a half-unit gap after Esc, and before Del where the status LED sits);
+- Rows, top to bottom (printed legends, checked against a photo of the user's RC1, 2026-12-20): Esc, F1-F4, F5-F8,
+  F9-F12, Del, all 1u, with a 0.25u gap after Esc, after F4, after F8 and after F12;
   半角/全角 … BS; Tab … [ and the JIS Enter (two rectangles, as ikarosu's HHKB definition); Caps … ]; Shift (2u),
-  Z … /, Shift right (1u), ↑, ろ; Ctrl, Fn, Win, Alt, 無変換, Space, 変換, かな, Ctrl right, ← ↓ →.
-- Every row is 15 units wide. Widths of the bottom row and the order Ctrl, Fn, Win, Alt are approximate
-  ([keys.md](keys.md) 11); they only change the drawing, never the keymap.
+  Z … /, ろ, ↑, Shift right (1u, far right; ↑ sits above ↓); Fn, Caps Lock, Alt, Win, 無変換 (1u each), Space (3.5u),
+  変換 (1u), Kana, Ctrl right (1.25u each), ← ↓ → (1u each).
+- Every row is 15 units wide. The drawing never changes the keymap.
 - `vendorId`/`productId` are informational (Vial matches by the serial tag and usage page).
 - No `lighting`, no `layoutOptions` (JIS only).
 

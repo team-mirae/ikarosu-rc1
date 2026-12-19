@@ -43,9 +43,13 @@ function, `C0xx` = consumer usage `0xx`), and ours as 16-bit Vial/VIA keycodes (
 no key, `5221` = MO(1), `00A8`/`00A9`/`00AA` = Mute/Volume Up/Volume Down). The Vial ↔ stored-form translation
 is ikarosu's (`firmware/vial/vial_translate.c`).
 
+"Legend" is what is printed on the keycap (checked against a photo of the user's RC1, 2026-12-20). On the left
+of A and along the bottom-left it differs from the key's A0.12 code: 29 is printed Ctrl but A0.12 sends Caps Lock,
+57 is printed Fn but sends Ctrl, 69 Caps Lock / Fn, 67 Alt / Win, 59 Win / Alt.
+
 | Key index | Vial row,col | Legend | A0.12 base | A0.12 Fn | Our layer 0 (VIA) | Our layer 1 (VIA) |
 |---|---|---|---|---|---|---|
-| 0 | 0,0 | 半角/全角 | `0035` Grave (JIS 半角/全角) | `0000` (none) | `0035` | `0001` |
+| 0 | 0,0 | E/J (半角/全角) | `0035` Grave (JIS 半角/全角) | `0000` (none) | `0035` | `0001` |
 | 1 | 0,1 | 1 | `001E` 1 | `1080` Topre: PAIR SL1 | `001E` | `0000` |
 | 2 | 0,2 | 2 | `001F` 2 | `1081` Topre: PAIR SL2 | `001F` | `0000` |
 | 3 | 0,3 | 3 | `0020` 3 | `1082` Topre: PAIR SL3 | `0020` | `0000` |
@@ -73,7 +77,7 @@ is ikarosu's (`firmware/vial/vial_translate.c`).
 | 25 | 1,9 | P | `0013` P | `10A0` Topre: PAIR RUN | `0013` | `0000` |
 | 26 | 1,10 | @ | `002F` [ (JIS @) | `0000` (none) | `002F` | `0001` |
 | 27 | 1,11 | [ | `0030` ] (JIS [) | `0000` (none) | `0030` | `0001` |
-| 29 | 1,13 | Caps | `0039` Caps Lock | `0000` (none) | `0039` | `0001` |
+| 29 | 1,13 | Ctrl | `0039` Caps Lock | `0000` (none) | `0039` | `0001` |
 | 30 | 1,14 | A | `0004` A | `0000` (none) | `0004` | `0001` |
 | 31 | 1,15 | S | `0016` S | `0000` (none) | `0016` | `0001` |
 | 32 | 2,0 | D | `0007` D | `0000` (none) | `0007` | `0001` |
@@ -100,15 +104,15 @@ is ikarosu's (`firmware/vial/vial_translate.c`).
 | 54 | 3,6 | / | `0038` / | `0000` (none) | `0038` | `0001` |
 | 55 | 3,7 | ろ | `0087` International1 (ろ) | `0000` (none) | `0087` | `0001` |
 | 56 | 3,8 | Shift (right) | `00E5` RShift | `00E5` RShift | `00E5` | `0001` |
-| 57 | 3,9 | Ctrl (left) | `00E0` LCtrl | `00E0` LCtrl | `00E0` | `0001` |
-| 59 | 3,11 | Alt | `00E2` LAlt | `00E2` LAlt | `00E2` | `0001` |
+| 57 | 3,9 | Fn | `00E0` LCtrl | `00E0` LCtrl | `00E0` | `0001` |
+| 59 | 3,11 | Win | `00E2` LAlt | `00E2` LAlt | `00E2` | `0001` |
 | 60 | 3,12 | Space | `002C` Space | `0000` (none) | `002C` | `0001` |
 | 63 | 3,15 | Ctrl (right) | `00E4` RCtrl | `0065` Application | `00E4` | `0065` |
 | 64 | 4,0 | 無変換 | `008B` International5 (無変換) | `0000` (none) | `008B` | `0001` |
 | 65 | 4,1 | 変換 | `008A` International4 (変換) | `0000` (none) | `008A` | `0001` |
-| 66 | 4,2 | かな | `0088` International2 (かな) | `0000` (none) | `0088` | `0001` |
-| 67 | 4,3 | Win | `00E3` LGUI | `00E3` LGUI | `00E3` | `0001` |
-| 69 | 4,5 | Fn | `1000` Fn (momentary) | `0000` (none) | `5221` | `0001` |
+| 66 | 4,2 | Kana (かな) | `0088` International2 (かな) | `0000` (none) | `0088` | `0001` |
+| 67 | 4,3 | Alt | `00E3` LGUI | `00E3` LGUI | `00E3` | `0001` |
+| 69 | 4,5 | Caps Lock | `1000` Fn (momentary) | `0000` (none) | `5221` | `0001` |
 | 75 | 4,11 | Del | `004C` Delete | `1099` Topre: PAIR DEL | `004C` | `0000` |
 | 78 | 4,14 | ← | `0050` ← | `004A` Home | `0050` | `004A` |
 | 82 | 5,2 | ↑ | `0052` ↑ | `004B` Page Up | `0052` | `004B` |
@@ -293,7 +297,7 @@ Vial custom keycodes start at `0x7E00` (stored as the same number, as ikarosu). 
 
 | Question | Confidence |
 |---|---|
-| Physical order of the bottom-left keys (Ctrl, Fn, Win, Alt) and the exact widths. Indices are known; the drawing in vial.md is approximate. The user can check by looking at the keyboard. | guess (reviews only) |
+| ~~Physical order of the bottom-left keys and the exact widths.~~ Answered 2026-12-20 from a photo of the user's RC1: Fn, Caps Lock, Alt, Win, 無変換 (1u each), Space, 変換 (1u), Kana, Ctrl (1.25u each), ← ↓ → ; ろ sits between / and ↑, right Shift at the far right ([vial.md](vial.md) 8.1). | [U] |
 | Topre's Fn-side `0000` means "no key" (vs "same as base"). | static analysis (pattern of explicit modifiers) |
 | The pairing of `10A1` → PAIR ESC, `10A2` → PAIR CHK, `1001` → SAVE is by position and printed front legends; not checked. Irrelevant to v1 (all "no key"). | guess |
 | Whether to import a user's REALFORCE CONNECT keymap (Topre's flash) on first start instead of the factory default. | decision pending (user) |
