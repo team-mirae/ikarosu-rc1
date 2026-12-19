@@ -131,6 +131,46 @@ is ikarosu's (`firmware/vial/vial_translate.c`).
 Legends are the printed JIS legends. The order of the bottom-left keys (Ctrl, Fn, Win, Alt) is not confirmed
 (section 11); it does not change any index.
 
+### 4.0 Our default keymap (decided 2026-12-20) — overrides the table above
+
+The user's keymap is the default, **not** A0.12's factory keymap. It is the user's REALFORCE CONNECT layout (read
+from our unit's dump, surface A) plus the user's own requests; it matches the keycaps on our RC1. The table above
+stays as the record of A0.12's factory map; where they differ, **this section wins**. Layers 2 and 3 are unchanged.
+
+Layer 0 (base), changes from the table above, by physical position:
+
+| Key index | Position (matrix-map.md) | Legend on our keycaps | Layer 0 (VIA) |
+|---|---|---|---|
+| 29 | R3.1, left of A | Ctrl | `00E0` Left Ctrl |
+| 57 | R5.1, bottom left | Fn | `5221` MO(1) |
+| 69 | R5.2 | Caps Lock | `0039` Caps Lock |
+| 67 | R5.3 | Alt | `00E2` Left Alt (Mac Option) |
+| 59 | R5.4 | Windows | `00E3` Left GUI (Mac Command) |
+| 64 | R5.5, left of Space | 英数 | `0091` LANG2 (Mac 英数) |
+| 60 | R5.6 | Space | `002C` Space (unchanged) |
+| 65 | R5.7, right of Space | かな | `0090` LANG1 (Mac かな) |
+| 66 | R5.8 | Kana | `0088` International2 (PC かな) |
+| 63 | R5.9 | Ctrl (right) | `5221` MO(1): right Ctrl is a second Fn |
+
+Every other layer-0 key is as the table above.
+
+Layer 1 (Fn), changes from the table above:
+
+| Key index | Key | Layer 1 (VIA) |
+|---|---|---|
+| 5 | 5 | `7E01` USB (custom keycode, vial.md 8.3; does nothing until Bluetooth exists) |
+| 10 | 0 | `7E01` USB, in addition to Fn+5 |
+| 13 | ¥ | `00AE` Media Play/Pause (not Pause) |
+| 15 | Tab | `0039` Caps Lock |
+| 30 | A | `00AA` Volume Down (HHKB) |
+| 31 | S | `00A9` Volume Up (HHKB) |
+| 32 | D | `00A8` Mute (HHKB) |
+| 33 | F | `00B0` Eject (HHKB) |
+| 57, 63, 69, 67, 59 | the keys moved above | `0001` transparent (each Fn key's own layer-1 entry is never used) |
+
+Every other layer-1 key is as the table above (F6/F7/F8 mute and volume, arrows Home/PgUp/PgDn/End, - Print
+Screen, ^ Scroll Lock, BS Insert; Topre functions without a v1 meaning do nothing).
+
 ### 4.1 Topre's code classes, mapped
 
 | A0.12 code | Meaning | Ours |
