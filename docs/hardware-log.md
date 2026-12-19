@@ -15,3 +15,10 @@ Every install on a real RC1, newest last. One change per install; the user check
 - 2026-12-20: **firmware 0.2.0** (`ikarosu-rc1-0.2.0-c1hj.rfb`, A0.02, 20,136 B) installed with `ikarosu-rc1 flash`
   from stock A0.12. Came back as `C1HJ53 A0.02`, unit number now read correctly. User: **LED green/blue; typing
   works**, including JIS symbols ("The quick brown fox, jumps over; the lazy - dog, @@@"). First build that types. User: the Fn layer works too.
+- 2026-12-20: **firmware 0.3.0** (`ikarosu-rc1-0.3.0-c1hj.rfb`, A0.03, 23,332 B: Vial with no definition file, the
+  user's keymap as default) installed with `ikarosu-rc1 flash` over 0.2.0. Came back as `C1HJ53 A0.03`; macOS shows
+  the Vial interface (usage page FF60). User's key test (a HID-level logger): every key registers with the default
+  keymap. Ctrl left of A (`E0`); bottom row Caps, Alt, Win, 英数 (`91`), かな (`90`), PC かな (`88`); ¥ `89`, ろ `87`;
+  Fn layer: arrows to Home/PgDn/End, Insert, Delete, PrtSc, ScrLk, F6–F8 mute/volume, Fn + A/S/D/F volume down,
+  volume up, mute, eject, and Fn + Tab Caps Lock. Eight keys held at once all registered (NKRO), and the logger
+  flagged no chatter. Not tested yet: Fn + ¥ (play/pause) and Vial itself.
