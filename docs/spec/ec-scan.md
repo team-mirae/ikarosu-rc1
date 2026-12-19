@@ -19,8 +19,14 @@ Confidence labels used below:
 
 ## Purpose
 
-Measure each of the 82 populated electrostatic-capacitive key positions once every 2 ms with the MCU's own 12-bit
-ADC. Each measurement gives a raw count; calibration.md turns it into pressed or released.
+Measure each of the 82 populated electrostatic-capacitive key positions with the MCU's own 12-bit ADC: A0.12 does
+it once every **4 ms** (emulated, timer clock corrected 2026-12-20), ikarosu-rc1 once every **2 ms** on purpose
+([calibration.md](calibration.md), "ikarosu-rc1 feel", F1). Each measurement gives a raw count; calibration.md turns
+it into pressed or released.
+
+**Correction (2026-12-20).** Earlier versions of this spec said A0.12 reads each key every 2 ms. The emulator used to
+clock TIM7 from 80 MHz; the real timer clock is 40 MHz (APB1 /4, doubled, RM0394 6.2.14), so every emulated tick
+came twice as fast. With the clock fixed, A0.12's pass is 4 ms. The pin sequence and the order are unchanged.
 
 ## The three sensing ICs (what the image allows us to say)
 
@@ -104,11 +110,22 @@ other keys sit on the drive line of their physical row; see matrix-map.md.
 ## One scan pass
 
 A pass visits the 16 sense channels in this order: A0, A1, …, A7, then B0, B1, …, B7 (address 0 to 7 on
-multiplexer A, then 0 to 7 on multiplexer B). Each channel gets one **slot** of 125 µs; a pass is 16 slots = 2 ms.
+multiplexer A, then 0 to 7 on multiplexer B).
 
-### Per channel slot
+**A0.12** (*emulated*, 2026-12-20): each channel gets **two** consecutive 125 µs TIM7 ticks. In the first tick it
+converts the cells on drive lines D0–D3, and in the second the cells on D4–D5. So a pass is 32 ticks = **4 ms**,
+and each key is converted every 4.000 ms (250 Hz). For example, B0 converts Delete, ¥, Backspace and Enter in its
+first tick, then Right Shift (D5; D4 is empty). A3 converts F4, 4, R and F, then V. The empty channels A1 and A4
+still take their two ticks. On the RC1 every channel that has cells has all of D0–D3, so "D0–D3 first" cannot be
+told apart from "the first four cells first".
 
-1. Blank the status LED: drive PB2 and PB11 low (indicators.md; A0.12 does this every slot).
+**ikarosu-rc1** (decided, calibration.md F1): each channel gets **one slot** of 125 µs that converts all its
+populated cells, D0 to D5. A pass is 16 slots = **2 ms**. Never shorter.
+
+### Per channel slot (ikarosu-rc1; A0.12 does the same per tick, on its share of the cells)
+
+1. Blank the status LED: drive PB2 and PB11 low (indicators.md; A0.12 blanks it as part of every channel's scan
+   work).
 2. If the channel has no populated cell (A1, A4), do nothing more; the slot still takes its 125 µs.
 3. Otherwise measure each populated cell of the channel, drive line D0 first and D5 last, skipping drive lines
    with no key on this channel.
@@ -145,7 +162,8 @@ Levels at the moment of conversion, for checking an implementation with a logic 
 The emulator counts instructions, not cycles. Between consecutive pin writes in steps 1–8 there are 20–40
 instructions; the strobe edge (step 4) to ADSTART is about 50 instructions, and ADSTART to reading ADC_DR about 40
 instructions including the EOC poll. A whole cell, including the per-key processing hand-off, is roughly 850
-instructions, so at 80 MHz a populated channel (up to 6 cells) fits well inside its 125 µs slot. *emulated*;
+instructions (about 11 µs at 80 MHz). A0.12 converts at most four cells per 125 µs tick. Our six cells at about
+10 µs apart fit well inside one 125 µs slot. *emulated*;
 the real strobe-to-sample delay (likely 0.5–1.5 µs) is an open question and is the main thing to tune on
 hardware.
 
@@ -182,27 +200,38 @@ No write of ADCAL was seen in emulation. Because every decision is made relative
 ### Scan timer
 
 TIM7 (basic timer on APB1; timer clock 40 MHz because APB1 is divided): PSC = 39, ARR = 124, update interrupt
-enabled (DIER.UIE), counter enabled. Update rate 8 kHz, one per 125 µs: one channel slot per update. *emulated*
-for the register values; *emulated* for the 125 µs slot spacing seen in the ADC timestamps (16 slots per 2.000 ms
-pass, every pass).
+enabled (DIER.UIE), counter enabled. Update rate 8 kHz, one per 125 µs: one half-channel per update in A0.12.
+*emulated* for the register values. *emulated* with the corrected timer clock (2026-12-20) for the 125 µs spacing
+seen in the ADC timestamps: 32 ticks per 4.000 ms pass, every pass. The emulator used to run TIM7 at 16 kHz (timer
+clock taken as 80 MHz), which showed the same 32 ticks as a 2 ms pass.
 
 TIM6 is also started (PSC = 39999, ARR = 19, 50 Hz). It is not part of the scan.
 
 ## Scan rate and latency
 
-- One pass = 16 slots × 125 µs = 2 ms. Every key is sampled once per pass: **500 Hz per key**. *emulated*: in a
-  steady emulated run every key's processing call came exactly 2.000 ms after its previous one.
-- The per-key processing for a pass runs in the main context in batches of four key numbers, interleaved with the
-  slots, covering all 128 key numbers once per 2 ms (key numbers with no cell are skipped quickly).
+A0.12 (*emulated*, timer clock corrected 2026-12-20):
+
+- One pass = 32 ticks × 125 µs = 4 ms. Every key is sampled once per pass: **250 Hz per key**. In a steady
+  emulated run every key was converted exactly 4.000 ms after its previous conversion, and the scan ran
+  continuously.
+- The per-key processing runs in the main context in batches of four key numbers, one batch per tick, covering
+  all 128 key numbers once per 4 ms (key numbers with no cell are skipped quickly). A sample is decided about one
+  pass after it was converted.
 - A press is reported on the first sample past the press threshold; a release needs two consecutive samples past
-  the release threshold (calibration.md, "Debounce"). Worst-case scan-side press latency is therefore one pass
-  (2 ms) plus processing; release latency is up to two passes (4 ms).
+  the release threshold (calibration.md, "Debounce in A0.12"). In the emulator the key state flips about 8–16 ms
+  (mean 14) after the first sample below the release line. Median latency from the line crossing to the USB report
+  is about 3 ms for a press and 6 ms for a release.
 
-### Our scan rate (decided 2026-12-20)
+### Our scan rate (decided 2026-12-20, revised the same day)
 
-Low latency is not a goal. Our firmware scans **no faster than A0.12**: one pass every 2 ms, or slower, never
-faster, and keeps A0.12's two-sample release. Do not shorten the slot or the pass to cut latency. This follows
-ikarosu, where faster scanning on the HHKB Hybrid gave occasional doubled and dropped keys.
+One pass every **2 ms** (16 slots × 125 µs), **never faster**. Do not shorten the slot or the pass to cut
+latency. This follows ikarosu, where faster scanning on the HHKB Hybrid gave occasional doubled and dropped keys.
+
+The first version of this decision read "no faster than A0.12", at a time when A0.12 was thought to scan every
+2 ms. A0.12 actually scans every 4 ms (above), so our 2 ms pass is faster than stock. The user kept it (2026-12-20):
+0.3.2 feels steadier than stock, and its two-sample press and release rely on the 2 ms pass. It is now an
+intentional deviation ([calibration.md](calibration.md), "ikarosu-rc1 feel", F1–F3). The learners are tied to a
+4 ms step, so the pass does not change rest or span. Press and release each need two consecutive samples (F2, F3).
 
 On our RC1 (**hardware**, read-only C3 reads while typing, 2026-12-20), about 1 in 17 releases was still
 reported as pressed in a read where the raw value was already below the release line; the next read always showed
@@ -213,9 +242,11 @@ further testing of it is planned.
 
 - The cell table is copied to RAM, every key record is initialised (calibration.md: rest = 1500, span = 1400),
   ADC1 is brought up, then TIM7 starts the passes.
-- In the emulator the first pass starts about 5.3 s after reset and passes stop after about 0.42 s. Both are
-  artefacts of the emulator's missing peripherals (Bluetooth module, power management), not behaviour to copy.
-  An implementation should start scanning as soon as the ADC is ready.
+- In the emulator, with the fuel gauge, the Bluetooth module, ADC and I2C modelled (2026-12-20), the first
+  conversion came about 1 s after reset in our run, and the scan then runs continuously.
+  The older figures (first pass about 5.3 s after reset, scanning stopped after about 0.42 s) were emulator
+  artefacts: HAL timeouts on peripherals that were not modelled yet. An implementation should start scanning as
+  soon as the ADC is ready.
 
 ## Inputs and outputs
 
@@ -225,7 +256,8 @@ further testing of it is planned.
 
 ## Edge cases
 
-- Empty channels (A1, A4) still use their slot, so the pass length stays exactly 2 ms.
+- Empty channels (A1, A4) still use their slot (A0.12: their two ticks), so the pass length stays exactly 2 ms
+  (A0.12: 4 ms).
 - Exactly one drive line is ever low, and only between steps 4 and 6 of one cell. Never leave a drive line low
   between cells.
 - Never set PC2 and PC13 high at the same time.
@@ -238,15 +270,17 @@ further testing of it is planned.
    PC13 = 0, PC14 = 1, PC0 = 0, PC1 = 1, PA0 = 0, PC4 = 0, PA1 = 0, PA3–PA7 = 1. For Delete (B0, D0): PC2 = 0,
    PC13 = 1, PC14 = PC0 = PC1 = 0, PA1 = 0.
 2. **Order within a pass**: the first cells of a pass are F5, 5, T, G, B, 無変換 (A0, D0–D5); the last are
-   F6, 6, Y, H, N, Space (B7). Full order of populated cells by slot (slot: cells D0→D5):
+   F6, 6, Y, H, N, Space (B7). A0.12 converts D0–D3 in a channel's first tick and D4–D5 in its second; the order
+   is the same. Full order of populated cells by channel (channel: cells D0→D5):
    A0: F5, 5, T, G, B, 無変換 · A1: none · A2: F3, 3, E, D, C, Alt · A3: F4, 4, R, F, V ·
    A4: none · A5: Esc, 半角/全角, Tab, Caps, Left Shift, Left Ctrl · A6: F2, 2, W, S, X, Windows ·
    A7: F1, 1, Q, A, Z, Fn · B0: Delete, ¥, Backspace, Enter, Right Shift (D5; D4 empty) ·
    B1: F12, ^, [, ], ↑, → · B2: F10, 0, P, ;, /, ← · B3: F11, -, @, :, ろ, ↓ ·
    B4: F9, 9, O, L, ., Right Ctrl · B5: F7, 7, U, J, M, 変換 · B6: F8, 8, I, K, ",", かな ·
    B7: F6, 6, Y, H, N, Space.
-3. **Pass period**: the strobe for any one key recurs every 2.000 ms ± timer jitter; slot starts are 125 µs apart,
-   including the empty slots A1 and A4.
+3. **Pass period**: ikarosu-rc1: the strobe for any one key recurs every 2.000 ms ± timer jitter, and slot starts
+   are 125 µs apart, including the empty slots A1 and A4. A0.12 (emulated): every 4.000 ms, with 32 ticks 125 µs
+   apart; the first tick of A0 converts F5, 5, T, G and the second B, 無変換.
 4. **Cell count**: 82 conversions per pass.
 5. **Cross-check with A0.12 on hardware**: with the keyboard idle, every populated key's C3 block (calibration.md)
    shows a raw value within about ±25 counts of its rest value, and the 46 unused key numbers show raw 0, rest 1500.
@@ -263,6 +297,8 @@ further testing of it is planned.
 5. Whether the slot work runs inside the TIM7 interrupt or in a loop paced by it. The pin sequence and 125 µs
    spacing do not depend on this. *emulated*
 6. Behaviour on battery and in eco mode (slower scan or pauses between passes) was not reached in emulation.
-   The emulator's stop after 0.42 s of scanning may be A0.12 entering a low-power state; not analysed.
-   *open*
+   (The old emulator's stop after 0.42 s of scanning was an I2C timeout on the missing fuel gauge, not a low-power
+   state.) *open*
 7. No ADC calibration (ADCAL) was seen. *emulated*; harmless either way.
+8. A0.12's 4 ms pass has not been timed on hardware (a scope on a drive line would show it). The release lag seen
+   in live C3 reads on our unit fits the 4 ms model. *emulated, consistent with hardware*

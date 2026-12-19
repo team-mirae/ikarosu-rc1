@@ -168,7 +168,7 @@ but use range 1 throughout.
 | ADC1 | AHB2, kernel = SYSCLK | One regular conversion of channel 4 (PC3), sampling time 2.5 cycles, single conversion, software trigger, AUTDLY set, voltage regulator on | Matrix sense |
 | SPI1 | APB2 | Master, mode 3 (CPOL 1, CPHA 1), 8-bit frames with FRXTH, MSB first, software NSS (CS on PA15), baud = PCLK2/32 = 156 kHz | Bluetooth module link. At boot the application sends the module a name ("REALFORCE") and the USB VID/PID; framing belongs in a Bluetooth spec |
 | I2C2 | APB1, kernel = PCLK1 | TIMINGR 0x00100822 (about 400 kHz from 20 MHz), no own address use | One slave at 7-bit address 0x36, accessed about once a second: the battery fuel gauge ([power.md](power.md)) |
-| TIM7 | APB1 | Prescaler 124, auto-reload 39, update interrupt. 8 kHz (125 us) at the real 40 MHz timer clock | Scan/housekeeping tick (the emulator runs it at 16 kHz because it ignores the APB prescaler) |
+| TIM7 | APB1 | Prescaler 39, auto-reload 124, update interrupt. 8 kHz (125 us) at the 40 MHz timer clock | Scan/housekeeping tick. A0.12's scan takes two ticks per sense channel, so a 4 ms pass (ec-scan.md). Emulated with the timer clock corrected on 2026-12-20; the emulator used to take the timer clock as 80 MHz and ran TIM7 at 16 kHz |
 | TIM6 | APB1 | Prescaler 19, auto-reload 39999 (50 Hz at 40 MHz), interrupt enabled in NVIC, **counter not started at boot** | Started on some event not seen in the emulator |
 | EXTI | - | Lines 6 (PC6) and 8 (PA8), falling edge, interrupt mask set, event mask clear | USB power/mode change and the power button |
 | PWR | APB1 | Voltage scaling (see clocks), VDDUSB valid in USB mode | - |
@@ -229,7 +229,9 @@ Our application must do better:
 | VTOR after start-up | 0x08010000 |
 | SYSCLK after start-up | 80 MHz with PWR VOS = range 1 |
 | SysTick reload at 80 MHz, 1 ms | 79999 |
-| TIM7 period with PSC 124, ARR 39 at 40 MHz | 125 us |
+| TIM7 period with PSC 39, ARR 124 at 40 MHz | 125 us |
+| A0.12 scan pass (32 TIM7 ticks), emulated | 4.000 ms per key |
+| ikarosu-rc1 scan pass (16 slots of 125 us) | 2.000 ms per key |
 | PC6 low at boot | USB mode: HSI48 on, USB enumerates as 0853:031A |
 
 ## Open questions

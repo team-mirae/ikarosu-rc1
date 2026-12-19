@@ -29,7 +29,7 @@ accepted E1, all E2 blocks and E3, and the keyboard came back as `C1HJ53` A0.12 
 | Request | `AA AA E0 00 00` (param 0, no payload). A0.12 does not appear to check param or payload |
 | Reply | `55 55 E0 00 00 00` (status 0, no data), padded to 64 bytes |
 | Flash | Appends a record to the small journal at 0x08031000 (its own bookkeeping), then appends a boot record at 0x08030800 that copies the current record and sets **byte 2 = 1** ([flash-layout.md](flash-layout.md)) |
-| Delay | Arms a software countdown of 500 ticks of about 10 ms, i.e. **about 5 s**, and keeps running normally (still typing, still answering) meanwhile. Emulated: 4.85 s and 5.6 s from E0 to reset in two runs. Hardware: not timed; openrealforce allows 15 s |
+| Delay | Arms a 500-count software countdown with a tick of about 1 ms, i.e. **about 0.5 s**, and keeps running normally (still typing, still answering) meanwhile. Emulated (2026-12-20, with the fuel gauge and Bluetooth module modelled): 0.5 s from E0 to reset. The 4.85 s and 5.6 s measured earlier came from a main loop slowed by HAL timeouts on peripherals the emulator lacked. Hardware: not timed; openrealforce allows 15 s |
 | Reset | `NVIC_SystemReset`. Edits made with `C2` but not saved with `C0 01` are lost |
 
 A0.12 does not detach from USB before resetting; the host sees the device vanish at the reset.
@@ -49,7 +49,8 @@ Our application must implement `E0` so the stock tools keep working:
    carry on as before.
 6. Keep running for a hand-off delay of **5 s** (acceptable range 1-10 s): long enough for the host to read the
    reply and close its handle, short enough for openrealforce's 15 s "wait for it to disappear" window. Keep the IWDG
-   fed, stop all other flash writes, and stop sending key reports if convenient.
+   fed, stop all other flash writes, and stop sending key reports if convenient. Our 5 s is longer than A0.12's emulated 0.5 s on
+   purpose: it has worked on hardware for every install (open question 9).
 7. Detach from USB (clear the DP pull-up) and wait at least 10 ms so the host sees a clean disconnect.
 8. Disable interrupts and call `NVIC_SystemReset`.
 
@@ -192,8 +193,11 @@ Rules for our images (decision to be confirmed by the user; recommended values g
 4. Which of the checks listed under E1-E3 the updater really makes, and what it does on a failure (status, stays in
    update mode). *unknown.* Never test this on hardware with a deliberately bad image.
 5. Whether E1's CRC field is checked as 32 bits or only its low 16. *unknown; always send the CRC zero-extended.*
-6. The real E0-to-reset delay on hardware (5 s or 10 s: the countdown's tick source may run at half the emulated
-   rate). *emulated ~5 s, hardware untimed.*
+6. The real A0.12 E0-to-reset delay on hardware. *emulated 0.5 s (corrected 2026-12-20; earlier ~5 s was an
+   emulator artefact), hardware untimed.* It does not affect our own delay (step 6 above).
+9. Should our hand-off delay move closer to A0.12's 0.5 s? Ours (5 s) has worked on every install, and 5 s sits well
+   inside openrealforce's 15 s window, so nothing requires a change. A shorter delay would make an update start
+   sooner, with the risk that a slow host has not finished reading the reply. *Not decided; keep 5 s.*
 7. Whether an update can run over Bluetooth. *guess: no.*
 8. Whether the updater's USB descriptors (product string, interfaces) match the application's beyond VID:PID.
    *unknown; openrealforce found it on interface 2 / usage page 0xFF00, so at least that matches.*

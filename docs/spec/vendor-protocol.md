@@ -79,7 +79,7 @@ including E1, E2, E3 and A3.
 | `C5` | Unknown, RAM-read-like | 1 byte block | Same as `C3` for low blocks, empty for 157 and up | emulated | Refuse |
 | `A0`-`A2`, `A4`-`A7` | Undocumented | - | no data | emulated (acks); `A7` replied late in the probe | Refuse |
 | `A1` | Status LED (reported) | `[0, mask (bit 0 blue, bit 1 green, bit 2 red), level, 6 x 0, duration BE16]`, RAM only | no data | reported (FaKeFORCE, tested on an RC1 by that project) | Optional |
-| `E0` | Enter firmware update | none | no data, then reset ~5 s later | hardware + emulated | **Must** |
+| `E0` | Enter firmware update | none | no data, then reset later (A0.12: ~0.5 s, emulated; ours: 5 s) | hardware + emulated | **Must** |
 | `E1`-`E3` | Firmware start/send/end | see updater-handoff.md | - | A0.12 refuses (status 1); the updater takes them | **Refuse** |
 
 ### `02` device info
@@ -176,8 +176,8 @@ application must refuse `C2` to block 191 in every version, even after it suppor
 
 ### `E0`
 
-See [updater-handoff.md](updater-handoff.md). Request `AA AA E0 00 00`, reply `55 55 E0 00 00 00`, reset about 5 s
-later into Topre's updater.
+See [updater-handoff.md](updater-handoff.md). Request `AA AA E0 00 00`, reply `55 55 E0 00 00 00`, reset later into
+Topre's updater (A0.12: about 0.5 s, emulated, untimed on hardware; ours: 5 s, see updater-handoff.md).
 
 ## What v1 must implement
 

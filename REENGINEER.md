@@ -56,8 +56,14 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
 - **No physical second factor (no A S D F chord) on the RC1** (2026-12-20, the user's call). Anything that fails
   closed needs a way out; the RC1 has no DIP switch, so a stuck gate would need the case opened. Future decisions on
   this keyboard: nothing may fail closed in a way that only disassembly undoes (`docs/spec/vial.md` section 6).
-- **Conservative scan rate** (2026-12-20, the user's call). Low latency is not a goal: scan no faster than A0.12
-  (one pass per 2 ms) and keep its release confirmation (`docs/spec/ec-scan.md`, "Our scan rate").
+- **Conservative scan rate** (2026-12-20, the user's call). Low latency is not a goal: one pass per 2 ms, never
+  faster, with release confirmation (`docs/spec/ec-scan.md`, "Our scan rate"). This was first written as "no faster
+  than A0.12" when A0.12 was thought to scan every 2 ms. The corrected emulator shows 4 ms, and the 2 ms pass stays
+  (next entry).
+- **Keep 0.3.2's feel** (2026-12-20, the user's call). 0.3.2 feels steadier and better to type on than stock, and
+  that feel stays. The 2 ms scan, two consecutive reads to press and release confirmation are kept on purpose. The
+  earlier actuation that came from 0.3.2's per-sample span learner stays as a named actuation bias, while the
+  learners themselves go back to A0.12's 4 ms step (`docs/spec/calibration.md`, "ikarosu-rc1 feel").
 
 ## Side study: dmk on a virtual RC1
 

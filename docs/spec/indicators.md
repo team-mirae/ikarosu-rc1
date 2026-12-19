@@ -78,6 +78,10 @@ keep at least two duty levels.
 A0.12 runs the LED state machine from a **1 ms tick** [S][E]. It keeps three layers; the highest active layer is
 shown [E]:
 
+(The 1 ms tick is counted from TIM7's 125 µs ticks, eight per millisecond. Until 2026-12-20 the emulator ran TIM7
+twice as fast as the real 40 MHz timer clock allows (ec-scan.md, "Correction"). The durations below are given in
+firmware milliseconds, i.e. counted ticks, and agree with the static reading. They do not change.)
+
 1. **Flash layer** (highest, expires by itself). Kinds:
    - *Solid for T*: colour for T ms, then the layer ends.
    - *Fade for T*: brightness ramps up from 0 by 1/255 of full scale per ms (full after 255 ms), holds, and ramps
