@@ -21,4 +21,6 @@ Every install on a real RC1, newest last. One change per install; the user check
   keymap. Ctrl left of A (`E0`); bottom row Caps, Alt, Win, 英数 (`91`), かな (`90`), PC かな (`88`); ¥ `89`, ろ `87`;
   Fn layer: arrows to Home/PgDn/End, Insert, Delete, PrtSc, ScrLk, F6–F8 mute/volume, Fn + A/S/D/F volume down,
   volume up, mute, eject, and Fn + Tab Caps Lock. Eight keys held at once all registered (NKRO), and the logger
-  flagged no chatter. Not tested yet: Fn + ¥ (play/pause) and Vial itself.
+  flagged no chatter. Fn + ¥ (play/pause) not tried yet.
+  **Vial:** Vial desktop opened the RC1 with no definition file and no unlock prompt; layers 0 and 1 show the
+  default keymap (Topre-function slots such as Fn + 1–4, Q–R, F1–F4 as `KC_NO`). A rebind survived a power cycle.
