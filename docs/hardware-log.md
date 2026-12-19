@@ -24,3 +24,5 @@ Every install on a real RC1, newest last. One change per install; the user check
   flagged no chatter. Fn + ¥ (play/pause) not tried yet.
   **Vial:** Vial desktop opened the RC1 with no definition file and no unlock prompt; layers 0 and 1 show the
   default keymap (Topre-function slots such as Fn + 1–4, Q–R, F1–F4 as `KC_NO`). A rebind survived a power cycle.
+  **Round trip:** with that remap saved, `ikarosu-rc1 flash` put stock A0.12 back (types; the eco key cycles the
+  LED normally), then reinstalled 0.3.0 (`A0.03`).
