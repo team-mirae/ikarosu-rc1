@@ -88,7 +88,7 @@ Reply data, 12 bytes:
 
 | Bytes | Field | A0.12 |
 |---|---|---|
-| 0-7 | Model name: the first 8 bytes of the identity block at 0x08030000 ([flash-layout.md](flash-layout.md)); A0.12 substitutes `C1HJ0000` when they are not valid | Our unit (hardware): `C1HJ53` then 0x13 0x03 |
+| 0-7 | Model name: bytes 0-7 of the identity page at 0x08030000 ([flash-layout.md](flash-layout.md)); A0.12 substitutes `C1HJ0000` when bytes 0-2 are not `C1H` | Our unit (hardware): `C1HJ53` then 0x13 0x03 |
 | 8-11 | Version, 4 bytes (printed `A0.12` for 0A 00 01 02) | 0A 00 01 02 |
 
 How hosts use it:
@@ -98,26 +98,47 @@ How hosts use it:
 - CONNECT reads the version from `02` and refuses the device if the version string starts with `B` ("boot version
   firmware"). It takes the model from `C1` block 0 (below), not from `02`.
 
-Our application: bytes 0-7 copied from the identity block (fallback `C1HJ0000` if bytes 0-3 are not `C1HJ`, which
-is our own rule; A0.12's exact rule is unknown), bytes 8-11 our version, chosen by the rules in
+Our application: bytes 0-7 from the identity page with A0.12's rule (fallback `C1HJ0000` when bytes 0-2 are not
+`C1H`; bytes 3-7 are not checked; static, emulated), bytes 8-11 our version, chosen by the rules in
 [updater-handoff.md](updater-handoff.md) (byte 0 = 0x0A, at most 0A 00 01 02).
 
 ### `C1` ROM block read
 
-32 bytes per block. A0.12 serves 192 blocks (0-191) from its in-RAM settings map; block numbers 192-255 return
-status 0 with 32 zero bytes (emulated; the older responder model refuses them, which is wrong).
+32 bytes per block, status 0, for every block number 0-255; 192-255 are all zeros (emulated; the older responder
+model refuses them, which is wrong). A0.12 builds each reply from four sources: the identity page, the settings
+image (the bank chosen at start-up), the boot record and the small journal. **The byte-exact map of every block,
+with test vectors, is in [flash-layout.md](flash-layout.md), "ROM blocks".** Summary:
 
-The blocks that matter for v1:
-
-| Block | Content | Who reads it | Our v1 answer |
+| Blocks | Content | Source on A0.12 | Who reads it |
 |---|---|---|---|
-| 0 | Identity block bytes 0-31: model name (8 bytes) + factory bytes | CONNECT step 2: keeps the first 6 bytes as the model and the low nibble of byte 6; **refuses the device if byte 7 bit 7 is set** ("setting limit device"). openrealforce: any status-0, 32-byte reply means "the application is running" | Identity page bytes 0-31 verbatim (bytes 0-7 as for `02`) |
-| 1-4 | Identity block bytes 32-159 (factory data, private) | CONNECT reads them | Identity page verbatim. Never log |
-| 190 (0xBE) | The 5-byte small journal (0x08031000) in bytes 0-4, rest zero | CONNECT | Current record bytes 0-4, rest zero |
-| 191 (0xBF) | Boot status: byte 0 = boot record flag, byte 1 = 0, **bytes 2-3 = application CRC, big-endian**, bytes 4-31 = 0 | CONNECT step 5: **drops the connection if bytes 2-3 are zero** ("The CRC for the FW is zero"). Our unit (hardware): 00 00 E7 DA | Flag and CRC from the current boot record (CRC stored LE there, sent BE here). If the record's CRC is zero, send our own image's inner CRC instead |
-| 64-71, 72-79 | Keymap surface A, normal and Fn layer: one big-endian HID usage word per key slot, 128 slots per layer | openrealforce keymap commands, CONNECT | Our keymap in that form if a keymap spec defines it; otherwise zeros |
-| 80-95 | Keymap surface B | CONNECT | As above |
-| others | Settings (profiles, actuation, macros, lighting...) | CONNECT reads about 120 blocks on connect (31, 0x40-0x5F, 0x8A-0xB1 and others) | 32 zero bytes, status 0 |
+| 0 | Model (8 bytes, after the validity rule) + factory bytes | identity page 0-31 | CONNECT step 2: keeps the first 6 bytes as the model and the low nibble of byte 6; **refuses the device if byte 7 bit 7 is set** ("setting limit device"). openrealforce: any status-0, 32-byte reply means "the application is running" |
+| 1 | Factory bytes | identity page 32-63 | CONNECT |
+| 2 | Factory bytes with the **unit number** | identity page **96-127** | CONNECT, `openrealforce list` |
+| 3 | Factory bytes (FF on our unit) | identity page **64-95** | CONNECT |
+| 4, 5, 6 | APC points: flags, depths, rapid-trigger sensitivities | bank 0x100-0x17F | CONNECT |
+| 7, 48-54 | Single settings bytes (48 byte 0: active APC map) | bank 0x000-0x0E3, per-key records | CONNECT |
+| 8-39 | Eight macros: name, then 48 words | bank 0x800-0x13FF | CONNECT |
+| 40-44 | Five profile names | bank 0x020-0x0BF | CONNECT |
+| 45 | 16 two-byte entries | bank 0x180-0x1FF | CONNECT |
+| 46, 47, 136, 137 | Per-key flag bitmaps, one per APC map | per-key records | CONNECT |
+| 55 | Calibration parameters | identity page 128-143 | CONNECT ([calibration.md](calibration.md)) |
+| 56-63, 138-145 | Per-key APC point index, four maps | per-key records | CONNECT ([calibration.md](calibration.md)) |
+| 64-95, 146-177 | Eight keymap layers: one big-endian HID usage word per key slot, 128 slots per layer (64-71, 72-79 = surface A normal and Fn; 80-95 = surface B) | per-key records | openrealforce keymap commands, CONNECT |
+| 96-135, 178-189 | Nothing | 32 zero bytes | CONNECT reads some |
+| 190 (0xBE) | Connection list, 5 bytes | small journal (0x08031000); 0xFF bytes when absent | CONNECT |
+| 191 (0xBF) | Boot status: byte 0 = boot record flag, byte 1 = 0, **bytes 2-3 = application CRC, big-endian**, byte 4 = bank 0x000, byte 8 = bank 0x200 | boot record (0x08030800) and bank | CONNECT step 5: **drops the connection if bytes 2-3 are zero** ("The CRC for the FW is zero"). Our unit (hardware): 00 00 E7 DA, then zeros |
+
+Blocks 0-3 and 55 are the **per-unit factory blocks**: their only source is the identity page, which nothing can
+regenerate. A0.12 lets `C2` overwrite them in RAM (all but block 0 bytes 0-7) and `C0 01` then rewrites the
+identity page, so a host can destroy factory data through A0.12 (emulated). Our application refuses `C2` to them in
+every version.
+
+**Our application** answers every `C1` block from Topre's pages, read-only, exactly as the map in flash-layout.md
+gives, so that CONNECT and openrealforce see the same blocks on our firmware as on A0.12 with the same flash
+(hardware evidence of the need: the bring-up image 0.1.0 served blocks 1-4 straight from identity bytes 32-159, which
+put FF where the unit number belongs; `docs/hardware-log.md`). Our own deviations, all in flash-layout.md: zeros for
+bank-derived bytes when both banks are invalid; block 190 shows A0.12's start-up rewrite in RAM from the start; and
+block 191 carries our own image CRC when the boot record's is zero or absent.
 
 ### `C3` RAM block read
 
@@ -140,7 +161,7 @@ ask the running A0.12 for it. Nobody has done so yet; doing it on hardware needs
 
 | Sub | Effect in A0.12 |
 |---|---|
-| 01 | Save: the in-RAM settings map is written to flash (the other settings bank, plus a rewrite of the identity page and a small-journal append, [flash-layout.md](flash-layout.md)) |
+| 01 | Save: the in-RAM settings image is written to the other settings bank, the identity page is rewritten if its RAM copy differs, and the small journal may be appended ([flash-layout.md](flash-layout.md)) |
 | 02 | Revert: unsaved `C2` edits are dropped (map reloaded from flash) |
 | 05 / 06 | Keymap surface A (blocks 64-79) / B (80-95) back to factory defaults, in RAM only |
 | 07 | Reported as heatmap reset; flash effect unknown |
@@ -166,15 +187,14 @@ The minimum for `openrealforce firmware-flash` and REALFORCE CONNECT to connect 
 |---|---|
 | `01` | Status 0, no data, for payload 00 or 01 (any other payload: status 0 as well) |
 | `02` | 12 bytes as above |
-| `C1` | Status 0 and 32 bytes for **every** block 0-255: 0-4 identity page, 190 small journal, 191 boot status (non-zero CRC), everything else zeros unless another spec defines it |
+| `C1` | Status 0 and 32 bytes for **every** block 0-255, each as in flash-layout.md "ROM blocks": 0-3 and 55 from the identity page, the settings blocks from the chosen bank, 190 small journal, 191 boot status (non-zero CRC), 96-135, 178-255 zeros |
 | `C3` | Block 157 = one byte 0x93; 158-160 one byte each; others status 0 with length 0 |
 | `E0` | As specified in updater-handoff.md (USB mode only) |
 | everything else | Refused: `55 55 cmd 01 00 00` (this includes `C0`, `C2`, `C4`, `C5`, the `A` commands and `E1`-`E3`) |
 
 CONNECT's connect sequence (hardware, with writes blocked in the proxy it still completed): `01 00`, `C1 00`, `02`,
-`C3 9D`, `C1 BF`, then about 120 `C1` reads. With the v1 table above it gets well-formed replies to all of them. Whether
-CONNECT's UI accepts a map of zeros well enough to reach its Firmware Update menu is open (below); openrealforce does
-not care.
+`C3 9D`, `C1 BF`, then about 120 `C1` reads. With the v1 table above it gets well-formed replies to all of them, with
+the same content as A0.12 on the same flash; openrealforce only needs block 0 and 191 to be well formed.
 
 ## Test vectors
 
@@ -186,6 +206,11 @@ not care.
 | AA AA C1 00 01 BF on our unit with A0.12 (hardware) | 55 55 C1 00 00 20 00 00 E7 DA then 28 zero bytes |
 | AA AA C3 00 01 9D | 55 55 C3 00 00 01 93 |
 | AA AA C1 00 01 C0 (block 192) on A0.12 | 55 55 C1 00 00 20 then 32 zero bytes |
+| AA AA C1 00 01 02 on our unit with A0.12 (hardware) | 55 55 C1 00 00 20 43 31 48 4A 35 33 20 41 20 (`C1HJ53 A `), then the unit number in ASCII digits (not reproduced here), then 00 bytes |
+| AA AA C1 00 01 03 on our unit with A0.12 (hardware) | 55 55 C1 00 00 20 then 32 x FF |
+| AA AA C1 00 01 04 on our unit with A0.12 (hardware) | 55 55 C1 00 00 20 then (01 00) x 16 |
+| AA AA C1 00 01 37 (block 55) on our unit with A0.12 (hardware) | 55 55 C1 00 00 20 01 1E 14 00 14 00 F4 01 DC 05 78 05 A4 06 then 18 zero bytes |
+| AA AA C1 00 01 BE (block 190) on our unit with A0.12 (hardware) | 55 55 C1 00 00 20 04 00 FF 02 01 then 27 zero bytes |
 | AA AA E1 00 08 ... to an application | 55 55 E1 01 00 00 |
 | AA AA 77 00 00 (any unsupported command) | 55 55 77 01 00 00 |
 | AA AA E0 00 00 | 55 55 E0 00 00 00, USB detach and reset 1-10 s later |
@@ -193,13 +218,11 @@ not care.
 ## Open questions
 
 1. Does CONNECT's UI tolerate zeroed settings blocks (keymaps of usage 0, zero profiles) well enough to reach the
-   Firmware Update menu? *unknown; test with `tools/connect-online` against our firmware in the emulator before any
-   hardware use.*
+   Firmware Update menu? Now only relevant when both banks are invalid (we serve the banks otherwise). *unknown.*
 2. What `A0`, `A2`, `A4`-`A7`, `C4` and `C5` do in A0.12. *emulated: they acknowledge; meaning unknown.* `A1` is the
    status LED per FaKeFORCE.
 3. Whether A0.12 accepts requests via SET_REPORT on EP0 as well as the interrupt OUT endpoint. *unknown.*
-4. A0.12's rule for a valid model name in the identity block. *emulated: arbitrary bytes fall back to `C1HJ0000`,
-   `C1HJ53` + 13 03 is accepted.*
+4. ~~A0.12's rule for a valid model name.~~ Settled: bytes 0-2 must be `C1H` (static, emulated; flash-layout.md).
 5. Whether a `C2` write to block 191 reaches the boot record immediately or only at the next `C0 01`. *static: the
    write path for block 191 writes the record; the trigger point is not settled.*
 6. What `01` changes in A0.12, if anything (e.g. pausing key reports during a CONNECT session). *emulated: acknowledged,

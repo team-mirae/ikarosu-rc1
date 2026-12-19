@@ -33,23 +33,28 @@ copy (below). On our unit the stored copy holds exactly the defaults (**hardware
 | P6 | minimum span | 1400 | span at start-up and the floor the span learner never goes below |
 | P7 | absolute threshold | 1700 | raw threshold used only in the absolute mode (below) |
 
-### Stored parameter block (ROM block 55)
+### Stored parameters (identity page bytes 128-143, ROM block 55)
 
-In the vendor protocol's ROM block numbering (32-byte blocks read with `C1`, see `openhhkb/.../vrc1.md`), block 55
-holds the parameters:
+A0.12 keeps the parameters in the identity page at 0x08030000 ([flash-layout.md](flash-layout.md)), reads them
+once at start-up from its RAM copy of that page, and serves them as ROM block 55 (32-byte blocks read with `C1`,
+[vendor-protocol.md](vendor-protocol.md)). Static and emulated (position-coded page contents):
 
-| Offset | Size | Content |
+| Page bytes | Content | Block 55 bytes |
 |---|---|---|
-| 0 | 1 | 0x01 = block valid; anything else (for example 0xFF, erased) = use the built-in defaults |
-| 1 | 14 | P1–P7 as seven little-endian 16-bit values |
-| 15 | 17 | unused (0 on our unit) |
+| 128 | 0x01 = parameters valid; anything else (for example 0xFF, erased) = use the built-in defaults | 0 |
+| 129 | unused | - |
+| 130-131 | P1, little-endian 16-bit | 1 (**low byte only**) |
+| 132-143 | P2-P7, six little-endian 16-bit values | 2-13, as stored |
+| - | - | 14-31 are 0 |
 
-On our unit all three dumps show block 55 valid with P1–P7 = 30, 20, 20, 500, 1500, 1400, 1700 (**hardware**). A
-freshly flashed image in the emulator has the block erased and falls back to the same values (**emulated**). The
-parameters are read once at start-up. This is the only factory-style calibration data A0.12 uses for the scan:
-there is **no per-key calibration table in flash**. Rest and span are learned at run time and are not saved.
+On our unit all three dumps show block 55 = 01 1E 14 00 14 00 F4 01 DC 05 78 05 A4 06 then zeros, that is valid
+with P1-P7 = 30, 20, 20, 500, 1500, 1400, 1700 (**hardware**; P1's high byte is not visible in block 55 and is
+presumably 0). A freshly flashed image in the emulator has the page erased and falls back to the same values
+(**emulated**). This is the only factory-style calibration data A0.12 uses for the scan: there is **no per-key
+calibration table in flash**. Rest and span are learned at run time and are not saved.
 
-Our firmware must read block 55 the same way (valid flag, else defaults) and must never write it.
+Our firmware must read page bytes 128-143 the same way (flag 0x01, else defaults; P1 as a 16-bit value), must serve
+block 55 in the layout above, and must never write the page.
 
 ## Per-key state
 

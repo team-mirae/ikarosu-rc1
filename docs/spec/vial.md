@@ -121,9 +121,9 @@ The STM32L433RC has 256 KB of flash in 2 KB pages, single bank (an erase or prog
 |---|---|---|
 | `0x08000000`-`0x0800FFFF` | Topre's updater | never written |
 | `0x08010000`-`0x0802FFFF` | application slot (A0.12's, then ours), covered by the `.rfb` inner CRC and rewritten whole by every update | **no data**: a byte written here changes the slot's CRC, and every update erases it |
-| `0x08030000`-`0x080307FF` | Topre ROM blocks (`C0 01` saves here; includes the unit's serial and factory data) | read only (`ec-scan.md`/base may read calibration from it); never erased |
+| `0x08030000`-`0x080307FF` | Topre identity page: model, unit number, calibration parameters (ROM blocks 0-3 and 55, [flash-layout.md](flash-layout.md); A0.12 rewrites it on a save only if its RAM copy differs) | read only (`ec-scan.md`/base may read calibration from it); never erased |
 | `0x08030800`-`0x08030FFF` | Topre's boot record (the `E0` update flag the updater reads) | written only by the updater hand-off (`vendor-protocol.md`) |
-| `0x08031000`-`0x080317FF` | Topre record, written at first start | never written |
+| `0x08031000`-`0x080317FF` | Topre small journal (ROM block 190), written at first start and by A0.12 later | never written |
 | **`0x08031800`-`0x08031FFF`** | **unused by A0.12** (section 7.6) | **ours: the Vial store** |
 | `0x08032000`-`0x08038FFF`, `0x08039000`-`0x0803FFFF` | Topre profile/keymap/macro storage, two copies (each 14 pages, CRC at the end) | never written |
 
@@ -298,6 +298,6 @@ Host checks:
 | Does Topre's updater erase `0x08030000`-`0x0803FFFF` (or `0x08031800`) during an update? If it does, our keymap resets to default after every install, and so would Topre's own settings (unlikely). | unknown (updater not available; model) |
 | Does any A0.12 path (Bluetooth pairing, eco, battery, CONNECT macro or heatmap save) use `0x08031800`? Emulated boots and keymap saves do not. | emulated (partial) |
 | What the `0x08031000` record holds (32 bytes, first byte `04`, ends `03 F8`). Not needed for Vial. | unknown |
-| A0.12's `0x08032000`/`0x08039000` copies: which is primary; a keymap save only rewrote the second in the emulator. Not needed for Vial (we never write there). | emulated |
+| ~~A0.12's `0x08032000`/`0x08039000` copies: which is primary.~~ Settled in [flash-layout.md](flash-layout.md) ("Settings banks": A unless B's sequence number is A's + 1; saves alternate). | static, emulated |
 | Bottom-row order and widths in the drawing. | guess |
 | Is the 10-minute unlock and the critical-write rule what the user wants on the RC1 (same as the HHKB)? | decision carried over from ikarosu |
