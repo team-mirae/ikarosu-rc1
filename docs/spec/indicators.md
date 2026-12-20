@@ -140,6 +140,12 @@ device, the LED stays fully off while the keyboard is in normal use, as A0.12 do
 may signal differently, but a released image must not blink green or blue while it simply runs. Patterns that
 report an event (waiting for the host, updater hand-off, and the rows above once implemented) are unaffected.
 
+**ikarosu-rc1 addition (0.4.0): ANSI mode.** While ANSI compatibility mode is on, pattern layer, cyan (0,255,255)
+*groups* N = 1, P = 2000, G = 0: 1000 ms on, 1000 ms off. It is the lowest pattern: any event pattern replaces it
+and it is set again when that pattern ends; it is not shown during USB suspend. Cyan is free on ikarosu-rc1 because
+A0.12's only cyan pattern (row 9, Topre keymaps MAP1-4) is never implemented. Not a heartbeat: it reports a
+non-default state that changes what the keys type. Details and reasons: [ansi.md](ansi.md) 8.
+
 ## 6. Timing summary
 
 | Item | Value | Confidence |

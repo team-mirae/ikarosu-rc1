@@ -140,7 +140,8 @@ The page holds two 1024-byte slots: slot A at `0x08031800`, slot B at `0x08031C0
 | `010` | 656 | keymap: 4 layers × 82 keys × 16-bit Vial keycode, little-endian. Keys in ascending key index order (the 82 indices of [keys.md](keys.md) 4) |
 | `2A0` | 64 | macro buffer, verbatim |
 | `2E0` | 80 | 8 combos × 10 bytes, verbatim |
-| `330` | 204 | reserved, `FF` (future settings: ANSI default, NKRO switch) |
+| `330` | 1 | keymap revision: `FF` = written before 0.4.0 (no ANSI layer), `01` = 0.4.0 defaults (section 7.3) |
+| `331` | 203 | reserved, `FF` (future settings: ANSI default, NKRO switch) |
 | `3FC` | 4 | CRC-32 (IEEE 802.3: reflected polynomial `0xEDB88320`, init `FFFFFFFF`, final xor `FFFFFFFF`) over bytes `000`-`3FB`, little-endian |
 
 - Positions without a key are not stored; they read as `0000` after a load (and a write to them is kept in RAM only).
@@ -152,6 +153,16 @@ The page holds two 1024-byte slots: slot A at `0x08031800`, slot B at `0x08031C0
 A slot is valid if its magic, layers, key count and CRC are right and its generation is not `FFFFFFFF`. Load the
 valid slot with the higher generation. None valid: the defaults ([keys.md](keys.md) 4), nothing written until the
 first change.
+
+Upgrade at load (from 0.4.0): if the loaded slot's revision byte is `FF` (saved by 0.3.x), in RAM only:
+
+1. if all 82 layer-3 entries are `0001`, layer 3 becomes the default ANSI layer ([ansi.md](ansi.md) 4);
+2. if layer 1 index 56 is `0001` and no entry of any layer is `7E00`, layer 1 index 56 becomes `7E00`;
+3. the RAM revision becomes `01`.
+
+Nothing is written at load; the next save (after any change) stores the upgraded keymap with revision `01`. A slot
+with revision `01` is used as stored, so a user who clears layer 3 or removes `7E00` on purpose keeps that. Every save
+writes the current revision (`01`) and `FF` in the rest of the reserved area. Test vectors: ansi.md 11.3 V36-V38.
 
 ### 7.4 Save
 
@@ -167,7 +178,8 @@ first change.
 
 ### 7.5 Reset
 
-`0A` restores defaults and schedules a save like any change. Nothing ever erases the page on its own.
+`0A` restores defaults (revision `01`, with the ANSI layer and `7E00` at layer 1 index 56) and schedules a save like
+any change. It does not change ANSI mode's on/off state ([ansi.md](ansi.md) 9). Nothing ever erases the page on its own.
 
 ### 7.6 Why `0x08031800` is safe (evidence)
 
@@ -191,7 +203,10 @@ settings area during an update (section 11).
  "vendorId": "0x0853",
  "productId": "0x031A",
  "matrix": {"rows": 8, "cols": 16},
- "customKeycodes": [],
+ "customKeycodes": [
+  {"name": "ANSI mode", "title": "Enter ANSI compatibility mode (US-layout host)", "shortName": "ANSI"},
+  {"name": "USB", "title": "Output to USB", "shortName": "USB"}
+ ],
  "layouts": {"keymap": [
   ["6,13", {"x": 0.25}, "6,15", "7,0", "7,1", "7,2", {"x": 0.25}, "7,3", "7,4", "7,5", "7,6", {"x": 0.25}, "7,7", "7,8", "7,9", "7,10", {"x": 0.25}, "4,11"],
   ["0,0", "0,1", "0,2", "0,3", "0,4", "0,5", "0,6", "0,7", "0,8", "0,9", "0,10", "0,11", "0,12", "0,13", "0,14"],
@@ -217,8 +232,9 @@ settings area during an update (section 11).
 
 As ikarosu's generator (`firmware/vial/gen_vial_definition.py`): the JSON re-serialised compact (`","` and `":"`
 separators, keys in the order above, UTF-8), compressed with LZMA "alone" format, preset 9 extreme, dictionary 4 KiB,
-lc 0, lp 0, pb 0. The blob is what `FE 01`/`FE 02` serve. With the JSON above: 818 bytes compact, 348 bytes LZMA
-(11 pages of 32 bytes). The generator must be re-run (and these numbers and section 8.4 updated) whenever the JSON
+lc 0, lp 0, pb 0. The blob is what `FE 01`/`FE 02` serve. With the JSON above: 983 bytes compact, 433 bytes LZMA
+(14 pages of 32 bytes; recomputed 2026-12-20 with the generator: the earlier 818/348 predated the 0.3.2 drawing
+and the custom keycodes). The generator must be re-run (and these numbers and section 8.4 updated) whenever the JSON
 changes. Vial checks it by decompressing and parsing; nothing else.
 
 ### 8.3 Custom keycodes (fixed numbering)
@@ -238,14 +254,15 @@ changes. Vial checks it by decompressing and parsing; nothing else.
 | `7E0B` | `Eco` | Cycle eco mode | item 5 |
 | `7E0C`-`7E0F` | `APC 1` … `APC 4` | Switch actuation map | calibration/APC |
 
-Rows after `7E00` are provisional until their spec is written; the rule "append only" is not. With feature 2 alone,
-`customKeycodes` is `[]`.
+Rows after `7E01` are provisional until their spec is written; the rule "append only" is not. The definition lists
+`7E00` and `7E01` (both are in the default keymap: Fn + right Shift, Fn + 5 and Fn + 0); later codes are appended
+when their feature lands. A listed code without a handler yet does nothing when pressed.
 
 ### 8.4 Keyboard ID
 
 8 bytes: the first 8 bytes of the MD5 of the compact JSON (as ikarosu's generator). It changes whenever the
-definition changes, so Vial re-downloads and does not mix up saved layouts. For the JSON above: `F6 84 01 31 F1 9F
-83 B9`.
+definition changes, so Vial re-downloads and does not mix up saved layouts. For the JSON above: `73 91 DC 15 E6 35
+24 9D`.
 
 ### 8.5 The serial-number tag
 
@@ -274,8 +291,10 @@ Requests and replies in hex, 32 bytes, trailing bytes omitted (echoed or zero as
 | `04 01 00 01` | `04 01 00 01 00 00` | layer 1, index 1 (Fn + 1) = no key |
 | `04 00 01 0C` | `04 00 01 0C 00 00` | index 28: no key there |
 | `12 00 00 1C` | `12 00 00 1C 00 35 00 1E 00 1F 00 20 00 21 00 22 00 23 00 24 00 25 00 26 00 27 00 2D 00 2E 00 89` | layer 0, indices 0-13 |
-| `FE 00` | `06 00 00 00 F6 84 01 31 F1 9F 83 B9` | Vial protocol 6, keyboard ID |
-| `FE 01` | `5C 01 00 00` | definition size 348 |
+| `FE 00` | `06 00 00 00 73 91 DC 15 E6 35 24 9D` | Vial protocol 6, keyboard ID |
+| `FE 01` | `B1 01 00 00` | definition size 433 |
+| `04 01 03 08` | `04 01 03 08 7E 00` | layer 1, index 56 (Fn + right Shift) = ANSI mode (0.4.0) |
+| `04 03 00 0C` | `04 03 00 0C 02 23` | layer 3, index 12 (^) = LSFT(6) (0.4.0, [ansi.md](ansi.md) 4) |
 | `FE 05` | `01 00 FF …` | unlocked, no request, no unlock keys (section 6) |
 | `05 00 01 0E 00 05` | `05 00 01 0E 00 05` | accepted with no chord (section 6) |
 | `02 03` | `FF` + 31 × `00` | matrix state refused |

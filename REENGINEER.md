@@ -28,7 +28,8 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
    1. NKRO.
    2. Vial without a definition file (the definition is embedded, as in ikarosu's main build).
    3. Support in [ikarosu.teammirae.com](https://ikarosu.teammirae.com), the remap app in the ikarosu repo.
-   4. US ANSI compatibility (ANSI mode on the JIS board).
+   4. US ANSI compatibility (ANSI mode on the JIS board). Spec complete for firmware 0.4.0
+      ([docs/spec/ansi.md](docs/spec/ansi.md), 2026-12-20); implementation not started.
    5. The rest, including eco mode, power and Bluetooth.
    6. [bada-tide](https://github.com/team-mirae/bada/blob/dev-latest/docs/bada-tide-v1.md) compatibility, low
       priority (added 2026-12-20). This is the keyboard side of bada-tide v1 on the vendor channel, as dmk's

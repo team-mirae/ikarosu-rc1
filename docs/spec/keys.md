@@ -31,7 +31,8 @@ Vial can edit, starting from A0.12's own default JIS keymap and Fn layer.
 - Key edges `(index, pressed, time)` from the scanner, in order, at most one edge per key per scan.
 - No presence chord: the RC1 has no physical second factor ([vial.md](vial.md) 6, decided 2026-12-20). Observers
   see edges before the keymap, as in ikarosu.
-- The ANSI observer ([ansi.md](ansi.md)).
+- ANSI mode ([ansi.md](ansi.md) 7): checked at each press after the code is resolved (entry `7E00`, exit codes,
+  left-Shift translation), and at each release of a translated key.
 
 ## 4. Default keymaps
 
@@ -139,7 +140,8 @@ Legends are the printed JIS legends. The order of the bottom-left keys (Ctrl, Fn
 
 The user's keymap is the default, **not** A0.12's factory keymap. It is the user's REALFORCE CONNECT layout (read
 from our unit's dump, surface A) plus the user's own requests; it matches the keycaps on our RC1. The table above
-stays as the record of A0.12's factory map; where they differ, **this section wins**. Layers 2 and 3 are unchanged.
+stays as the record of A0.12's factory map; where they differ, **this section wins**. Layer 2 is unchanged; layer 3
+is the ANSI layer of [ansi.md](ansi.md) 4 (from 0.4.0; all transparent before).
 
 Layer 0 (base), changes from the table above, by physical position:
 
@@ -170,6 +172,7 @@ Layer 1 (Fn), changes from the table above:
 | 31 | S | `00A9` Volume Up (HHKB) |
 | 32 | D | `00A8` Mute (HHKB) |
 | 33 | F | `00B0` Eject (HHKB) |
+| 56 | Shift (right) | `7E00` ANSI mode, from 0.4.0 (feature 4, [ansi.md](ansi.md)); `0001` before |
 | 57, 63, 69, 67, 59 | the keys moved above | `0001` transparent (each Fn key's own layer-1 entry is never used) |
 
 Every other layer-1 key is as the table above (F6/F7/F8 mute and volume, arrows Home/PgUp/PgDn/End, - Print
@@ -245,8 +248,21 @@ of usages 0x00-0xE7), with the RC1's report formats ([usb.md](usb.md) 7.1, [nkro
 
 ### 7.2 Modified keys (`LSFT(kc)` and friends)
 
-As ikarosu: the modifier mask goes on first in its own report, then the key; release in reverse order. Used by the
-ANSI layer ([ansi.md](ansi.md)) and by anything the user sets in Vial.
+As ikarosu's main build (1.1.2 on), in every mode, for every modified key with a usage (`0004`-`00A4`):
+
+- **Press**: first end every modified key still live (below); then the modifier mask goes on, in a report of its own
+  if it changes the visible state; then, if the usage is already down (held by another key), one **gap** report:
+  the current state without that usage (so the host sees a new press); then the usage, one report.
+- **Release**: the usage reference dropped (a report if it was the last), then the mask (a report if the visible
+  state changes). If the key was ended earlier, its release does nothing.
+- **Ending**: the press of any other key that sends a usage (a plain usage, another modified key, an ANSI
+  translation) first ends every live modified key exactly as its release would. Without it the next key of a roll
+  went out under the first key's modifier (`@` then `a` typed `@A` in ANSI mode and failed a password on the HHKB).
+  Modifier keys, layer keys, custom keycodes and consumer keys end nothing. A modifier-only entry (`LSFT(kc)` with
+  no usage) is never live: it is a plain modifier.
+
+Used by the ANSI layer ([ansi.md](ansi.md) 4, 5.3) and by anything the user sets in Vial. Test vectors: ansi.md
+11.2 V11, V12.
 
 ### 7.3 Rollover
 
@@ -273,7 +289,7 @@ custom keycode without a handler yet. Press and release are consumed with no rep
 ## 8. Custom keycodes
 
 Vial custom keycodes start at `0x7E00` (stored as the same number, as ikarosu). The RC1's numbering is fixed in
-[vial.md](vial.md) 8.3; in v1 only `0x7E00` ANSI mode has a handler (feature 4).
+[vial.md](vial.md) 8.3; from 0.4.0 `0x7E00` ANSI mode has a handler (feature 4, [ansi.md](ansi.md)); `0x7E01` does nothing until Bluetooth.
 
 ## 9. Timing
 
