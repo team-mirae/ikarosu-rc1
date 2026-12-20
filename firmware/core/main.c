@@ -1,10 +1,11 @@
 /*
- * ikarosu-rc1 0.3.1, "Vial without a definition file" (firmware/README.md): a super-loop, no RTOS.
+ * ikarosu-rc1 0.4.0, "US ANSI compatibility" (firmware/README.md): a super-loop, no RTOS.
  *
  * On USB power (PC6 low): power-up rail sequence, 80 MHz in voltage range 1, USB with A0.12's descriptors (NKRO
  * build: interface 1 offset 31 = 02), the EC scan (one pass every 2 ms in TIM7's interrupt), calibration and edge
  * confirmation per pass, the keymap (the Vial store in page 99, else the default keymap of keys.md 4.0),
- * boot/NKRO/consumer reports, remote wakeup, Vial on interface 4 (no unlock gate), the vendor channel
+ * boot/NKRO/consumer reports, ANSI mode (core/keys.c, ansi.md), remote wakeup, Vial on interface 4 (no unlock
+ * gate), the vendor channel
  * (01, 02, C1, C3 incl. live key blocks 0-127, E0; everything else refused), the LED pattern, and the safety net:
  *   - USB not configured within 20 s of start  -> hand off to Topre's updater (E0 record, reset);
  *   - any fault or unexpected interrupt         -> the same (platform/startup.c);
@@ -127,8 +128,8 @@ int main(void)
     uint32_t pass_seen = 0;
     bool led_enabled = false;
 
-    led_state_t led = LED_WAIT_HOST;
-    uint32_t led_t0 = millis();
+    led_ctl_t led;
+    led_ctl_init(&led, LED_WAIT_HOST, millis());
     uint32_t unplug_since = 0;
     bool unplugged = false;
 
@@ -158,33 +159,20 @@ int main(void)
         }
         handoff_poll(now);
 
-        led_state_t want;
-        if (handoff_pending()) {
-            want = LED_HANDOFF;
-        } else {
-            switch (usb_app_link()) {
-            case USB_LINK_CONFIGURED: /* indicators.md 5: nothing shown once configured */
-            case USB_LINK_SUSPENDED:
-                want = LED_OFF;
-                break;
-            default:
-                want = LED_WAIT_HOST;
-                break;
-            }
-        }
-        if (want != led) {
-            led = want;
-            led_t0 = now;
-        }
-        uint8_t rgb = led_pattern(led, now - led_t0);
+        /* indicators.md 5: nothing shown once configured, except ANSI mode's cyan blink (ansi.md 8) */
+        usb_link_t link = usb_app_link();
+        led_state_t want = led_choose(handoff_pending(), link == USB_LINK_NOT_CONFIGURED,
+                                      link == USB_LINK_SUSPENDED, keys_ansi());
+        uint8_t rgb = led_ctl_update(&led, want, keys_ansi_entries(), now);
+        bool lit = led.state != LED_OFF;
         if (scanning) {
             scan_set_led(rgb); /* shown between the scan's slots */
-            if (led_enabled != (led != LED_OFF)) {
-                led_enabled = led != LED_OFF;
+            if (led_enabled != lit) {
+                led_enabled = lit;
                 board_led_enable(led_enabled);
             }
         } else {
-            board_led(rgb, led != LED_OFF);
+            board_led(rgb, lit);
         }
 
         cpu_wfi(); /* TIM7 (125 us), SysTick (1 ms) or USB wakes us */

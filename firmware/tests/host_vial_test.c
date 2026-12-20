@@ -209,6 +209,138 @@ static void test_vectors(void)
 
 /* ---- the Vial store (vial.md 7) ----------------------------------------------------------------------------- */
 
+/* ---- ansi.md 11.3 (V30-V38) and vial.md 7.2/7.3 (revision byte, upgrade of 0.3.x slots) ------------------------- */
+
+static bool read_is(unsigned layer, unsigned row, unsigned col, uint16_t code)
+{
+    return req(0, 4, 0x04, layer, row, col) && s_resp[0] == 0x04 && s_resp[1] == layer && s_resp[2] == row &&
+           s_resp[3] == col && s_resp[4] == (uint8_t)(code >> 8) && s_resp[5] == (uint8_t)code;
+}
+
+static bool ansi_defaults(void) /* V30 and V31 */
+{
+    return read_is(1, 3, 8, 0x7E00) && read_is(3, 0, 0x0C, 0x0223) && read_is(3, 0, 0x0D, 0x0031) &&
+           read_is(3, 1, 0x0A, 0x021F) && read_is(3, 3, 0x07, 0x0031) && read_is(3, 0, 0x01, 0x0001);
+}
+
+/* A slot as 0.3.x saved it: the RAM keymap encoded, then revision byte FF and the CRC redone, in slot A. */
+static void put_slot_a(uint8_t revision)
+{
+    memset(s_page, 0xFF, sizeof s_page);
+    vstore_encode(5, s_page);
+    s_page[VSTORE_OFF_REVISION] = revision;
+    uint32_t c = vstore_crc32(s_page, VSTORE_OFF_CRC);
+    for (unsigned i = 0; i < 4; i++) {
+        s_page[VSTORE_OFF_CRC + i] = (uint8_t)(c >> (8u * i));
+    }
+}
+
+static void layer3_all_trns(void)
+{
+    for (unsigned k = 0; k < KEY_COUNT; k++) {
+        if (keymap_key_present(k)) {
+            keymap_ram.code[KEYMAP_ANSI_LAYER][k] = VIA_TRNS;
+        }
+    }
+}
+
+static void test_ansi(void)
+{
+    fresh();
+    CHECK(read_is(1, 3, 8, 0x7E00), "V30: layer 1 index 56 = 7E00 on defaults");
+    CHECK(read_is(3, 0, 0x0C, 0x0223) && read_is(3, 0, 0x0D, 0x0031) && read_is(3, 1, 0x0A, 0x021F) &&
+              read_is(3, 3, 0x07, 0x0031) && read_is(3, 0, 0x01, 0x0001),
+          "V31: layer 3 = the ANSI layer (^ LSFT(6), ¥ \\, @ LSFT(2), ろ \\, 1 transparent)");
+    CHECK(read_is(3, 1, 0x0B, 0x002F) && read_is(3, 2, 0x08, 0x0233) && read_is(3, 2, 0x09, 0x0030),
+          "ansi.md 4: [ = [, : = LSFT(;), ] = ]");
+    unsigned non_trns = 0;
+    for (unsigned k = 0; k < KEY_COUNT; k++) {
+        non_trns += keymap_key_present(k) && keymap_code(3, k) != VIA_TRNS;
+    }
+    CHECK(non_trns == 7, "ansi.md 4: seven keys on layer 3, every other key transparent (%u)", non_trns);
+
+    /* V32: layer 3 ¥ -> ¥ (the key side is in host_ansi_test.c) */
+    CHECK(req(0, 6, 0x05, 0x03, 0x00, 0x0D, 0x00, 0x89) && keymap_code(3, 13) == 0x0089, "V32: 05 writes layer 3");
+    /* V33: remove the entry key */
+    CHECK(req(0, 6, 0x05, 0x01, 0x03, 0x08, 0x00, 0x01) && keymap_code(1, 56) == VIA_TRNS, "V33: entry key removed");
+    /* V35: Alt (67) -> MO(3) */
+    CHECK(req(0, 6, 0x05, 0x00, 0x04, 0x03, 0x52, 0x23) && keymap_code(0, 67) == 0x5223, "V35: Alt = MO(3)");
+    CHECK(vstore_save(s_page) && !vstore_pending(), "V32-V35 edits saved");
+    /* V34: 0A restores every layer, including layer 3 and layer 1 index 56, and schedules a save */
+    CHECK(req(1000, 1, 0x0A) && ansi_defaults() && keymap_code(0, 67) == keymap_default_code(0, 67),
+          "V34: 0A restores the ANSI layer and 7E00");
+    CHECK(vstore_pending() && vstore_due(1500), "V34: 0A schedules a save");
+    CHECK(vstore_save(s_page) && s_page[(unsigned)vstore_current() * VSTORE_SLOT_SIZE + VSTORE_OFF_REVISION] == 0x01,
+          "every save writes revision 01 at 0x330");
+    CHECK(all(&s_page[(unsigned)vstore_current() * VSTORE_SLOT_SIZE + VSTORE_OFF_RESERVED],
+              VSTORE_OFF_CRC - VSTORE_OFF_RESERVED, 0xFF),
+          "and FF in the rest of the reserved area");
+
+    /* V36: a 0.3.x save (revision FF, layer 3 all 0001, layer 1 index 56 0001), with a user edit elsewhere */
+    fresh();
+    layer3_all_trns();
+    keymap_ram.code[1][56] = VIA_TRNS;
+    keymap_ram.code[0][13] = 0x001A;
+    put_slot_a(0xFF);
+    uint8_t before[VSTORE_PAGE_SIZE];
+    memcpy(before, s_page, sizeof before);
+    unsigned e = s_erases, pr = s_programs;
+    (void)keymap_reset_defaults();
+    CHECK(vstore_load(s_page) == 0, "V36: the 0.3.x slot is valid and loaded");
+    CHECK(ansi_defaults() && keymap_code(0, 13) == 0x001A, "V36: upgraded in RAM: ANSI layer, 7E00, edits kept");
+    CHECK(memcmp(before, s_page, sizeof before) == 0 && s_erases == e && s_programs == pr && !vstore_pending(),
+          "V36: flash unchanged at load, nothing pending");
+    req(2000, 6, 0x05, 0x00, 0x00, 0x0D, 0x00, 0x1B);
+    CHECK(vstore_save(s_page) && vstore_current() == 1 &&
+              s_page[VSTORE_SLOT_SIZE + VSTORE_OFF_REVISION] == 0x01,
+          "V36: after the next edit the saved slot has 01 at 0x330");
+    (void)keymap_reset_defaults();
+    layer3_all_trns();
+    CHECK(vstore_load(s_page) == 1 && ansi_defaults() && keymap_code(0, 13) == 0x001B,
+          "V36: the new slot reloads with the ANSI layer");
+
+    /* V37: revision FF, layer 3 index 20 = 0005: layer 3 left as stored, 7E00 added */
+    fresh();
+    layer3_all_trns();
+    keymap_ram.code[3][20] = 0x0005;
+    keymap_ram.code[1][56] = VIA_TRNS;
+    put_slot_a(0xFF);
+    CHECK(vstore_load(s_page) == 0 && keymap_code(3, 20) == 0x0005 && keymap_code(3, 12) == VIA_TRNS &&
+              keymap_code(1, 56) == 0x7E00,
+          "V37: layer 3 left as stored, layer 1 index 56 = 7E00");
+
+    /* revision FF with 7E00 already elsewhere: no second entry key */
+    fresh();
+    layer3_all_trns();
+    keymap_ram.code[1][56] = VIA_TRNS;
+    keymap_ram.code[2][30] = 0x7E00;
+    put_slot_a(0xFF);
+    CHECK(vstore_load(s_page) == 0 && keymap_code(1, 56) == VIA_TRNS && keymap_code(2, 30) == 0x7E00 &&
+              keymap_code(3, 12) == 0x0223,
+          "vial.md 7.3: 7E00 elsewhere: index 56 left, layer 3 upgraded");
+
+    /* revision FF with index 56 rebound: left alone */
+    fresh();
+    layer3_all_trns();
+    keymap_ram.code[1][56] = 0x00E5;
+    put_slot_a(0xFF);
+    CHECK(vstore_load(s_page) == 0 && keymap_code(1, 56) == 0x00E5, "vial.md 7.3: index 56 not 0001: left");
+
+    /* V38: revision 01, layer 1 index 56 0001: used as stored */
+    fresh();
+    layer3_all_trns();
+    keymap_ram.code[1][56] = VIA_TRNS;
+    put_slot_a(0x01);
+    CHECK(vstore_load(s_page) == 0 && keymap_code(1, 56) == VIA_TRNS && keymap_code(3, 12) == VIA_TRNS,
+          "V38: revision 01 left as stored (no entry key, layer 3 clear)");
+
+    /* the definition of 0.4.0 (vial.md 8.4, 8.5, 10) */
+    CHECK(VIAL_DEFINITION_SIZE == 433u, "vial.md 8.4: definition 433 bytes (%u)", (unsigned)VIAL_DEFINITION_SIZE);
+    static const uint8_t ID[8] = {0x73, 0x91, 0xDC, 0x15, 0xE6, 0x35, 0x24, 0x9D};
+    CHECK(memcmp(VIAL_KEYBOARD_ID, ID, 8) == 0, "vial.md 8.5: keyboard ID 73 91 DC 15 E6 35 24 9D");
+    fresh();
+}
+
 static void test_store(void)
 {
     fresh();
@@ -414,6 +546,7 @@ static void test_descriptors(void)
 int main(void)
 {
     test_vectors();
+    test_ansi();
     test_store();
     test_many();
     test_descriptors();

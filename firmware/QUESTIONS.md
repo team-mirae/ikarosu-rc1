@@ -162,3 +162,21 @@ in 0.3.3.
 46. **Actuation bias API.** B is the firmware constant `CALIB_ACTUATION_BIAS` (42), not in the identity page, block 55
     or Vial. The tests check vector 14's A0.12 column through `calib_effective_span(span, 0)`; the image itself has no
     way to change B.
+
+## New in 0.4.0
+
+47. **"All 82 layer-3 entries are `0001`"** (vial.md 7.3 step 1). *Chosen:* checked over the 82 positions that have a
+    key (`keymap_key_present`); the other positions read as `0000` after a load (vial.md 7.2) and are not counted.
+    Step 2's "no entry of any layer is `7E00`" scans every position of every layer; positions without a key are
+    `0000`, so this gives the same answer as scanning only the 82.
+48. **"The RAM revision becomes `01`"** (vial.md 7.3 step 3). *Chosen:* there is no separate RAM revision variable.
+    The upgrade runs once, at load, only for a slot with `FF`, and every save writes `KEYMAP_REVISION` (`01`) at
+    `0x330` and `FF` in `0x331`-`0x3FB`. The upgrade itself schedules nothing (nothing is written at load, V36).
+49. **Blink restart "at each entry"** (indicators.md, ansi.md 8, V23). *Chosen:* the key engine counts entries
+    (`keys_ansi_entries`) and the LED controller restarts the cyan pattern whenever the count changes, so an exit and
+    re-entry inside one main-loop pass still restarts the blink. The pattern also restarts from its start when it
+    returns after suspend (V42) or after an event pattern (hand-off, waiting for the host) that replaced it ends.
+50. **Ending lifted keys** (ansi.md 5.3) follows keys.md 7.2's rule for modified keys exactly: only the press of a
+    key that sends a usage (plain, modified, kept or lifted translation) ends a live lifted key; `7E00`, exit codes
+    without a usage, layer keys, consumer keys and an empty translation do not (ansi.md 5.3 line "ends nothing").
+    The tests break this on purpose once (skipping the lifted key in the ending loop): V9, V10 and V27 fail.

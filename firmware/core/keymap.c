@@ -5,9 +5,10 @@
  *   layer 0: 29 (left of A) Left Ctrl; 57 (bottom left) and 63 (right Ctrl) MO(1); 69 Caps Lock; 67 Left Alt;
  *            59 Left GUI; 64 LANG2 (Mac eisuu); 65 LANG1 (Mac kana); 66 International2 (PC kana);
  *   layer 1: 5 and 0 custom 7E01 USB (nothing until Bluetooth); yen Play/Pause (00AE); Tab Caps Lock;
- *            A/S/D/F Volume Down/Volume Up/Mute/Eject (00AA/00A9/00A8/00B0, HHKB); 57, 63, 69, 67, 59 transparent.
- * Key indices with no key are 0x0000. Layers 2 (Bluetooth, later) and 3 (ANSI,
- * feature 4) default to all transparent. And the RAM keymap built from them (keymap.h).
+ *            A/S/D/F Volume Down/Volume Up/Mute/Eject (00AA/00A9/00A8/00B0, HHKB); 57, 63, 69, 67, 59 transparent;
+ *            56 (right Shift) custom 7E00 ANSI mode (0.4.0, ansi.md 9).
+ * Key indices with no key are 0x0000. Layer 2 (Bluetooth, later) defaults to all transparent; layer 3 is the ANSI
+ * layer of ansi.md 4 (all transparent but seven keys). And the RAM keymap built from them (keymap.h).
  *
  * SPDX-License-Identifier: MIT
  */
@@ -42,7 +43,7 @@ const uint16_t keymap_default[KEYMAP_DEFAULT_TABLES][KEY_COUNT] = {
         0x00A8, 0x00B0, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, /* 32-39 */
         0x0001, 0x0001, 0x0001, 0x0001, 0x0000, 0x0001, 0x0001, 0x0001, /* 40-47 */
         0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, /* 48-55 */
-        0x0001, 0x0001, 0x0000, 0x0001, 0x0001, 0x0000, 0x0000, 0x0001, /* 56-63 */
+        0x7E00, 0x0001, 0x0000, 0x0001, 0x0001, 0x0000, 0x0000, 0x0001, /* 56-63 */
         0x0001, 0x0001, 0x0001, 0x0001, 0x0000, 0x0001, 0x0000, 0x0000, /* 64-71 */
         0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x004A, 0x0000, /* 72-79 */
         0x0000, 0x0000, 0x004B, 0x004E, 0x0000, 0x0000, 0x0000, 0x0000, /* 80-87 */
@@ -54,6 +55,20 @@ const uint16_t keymap_default[KEYMAP_DEFAULT_TABLES][KEY_COUNT] = {
     },
 };
 
+/* ansi.md 4: layer 3's non-transparent defaults (the unshifted half of ANSI mode). */
+static const struct {
+    uint8_t key;
+    uint16_t code;
+} ANSI_LAYER_DEFAULT[] = {
+    {12, 0x0223}, /* ^  -> LSFT(6) */
+    {13, 0x0031}, /* ¥  -> \ */
+    {26, 0x021F}, /* @  -> LSFT(2) */
+    {27, 0x002F}, /* [  -> [ */
+    {40, 0x0233}, /* :  -> LSFT(;) */
+    {41, 0x0030}, /* ]  -> ] */
+    {55, 0x0031}, /* ろ -> \ */
+};
+
 keymap_ram_t keymap_ram;
 
 bool keymap_key_present(unsigned key) { return key < KEY_COUNT && matrix_cell_of_key(key) != KEY_NONE; }
@@ -63,7 +78,40 @@ uint16_t keymap_default_code(unsigned layer, unsigned key)
     if (layer >= KEYMAP_LAYERS || !keymap_key_present(key)) {
         return VIA_NO;
     }
-    return layer < KEYMAP_DEFAULT_TABLES ? keymap_default[layer][key] : VIA_TRNS;
+    if (layer < KEYMAP_DEFAULT_TABLES) {
+        return keymap_default[layer][key];
+    }
+    if (layer == KEYMAP_ANSI_LAYER) {
+        for (unsigned i = 0; i < sizeof ANSI_LAYER_DEFAULT / sizeof ANSI_LAYER_DEFAULT[0]; i++) {
+            if (ANSI_LAYER_DEFAULT[i].key == key) {
+                return ANSI_LAYER_DEFAULT[i].code;
+            }
+        }
+    }
+    return VIA_TRNS;
+}
+
+void keymap_upgrade_from_0_3(void)
+{
+    bool layer3_clear = true, has_ansi = false;
+    for (unsigned k = 0; k < KEY_COUNT; k++) {
+        if (keymap_key_present(k) && keymap_ram.code[KEYMAP_ANSI_LAYER][k] != VIA_TRNS) {
+            layer3_clear = false;
+        }
+    }
+    if (layer3_clear) {
+        for (unsigned k = 0; k < KEY_COUNT; k++) {
+            keymap_ram.code[KEYMAP_ANSI_LAYER][k] = keymap_default_code(KEYMAP_ANSI_LAYER, k);
+        }
+    }
+    for (unsigned l = 0; l < KEYMAP_LAYERS; l++) {
+        for (unsigned k = 0; k < KEY_COUNT; k++) {
+            has_ansi |= keymap_ram.code[l][k] == KC_ANSI;
+        }
+    }
+    if (!has_ansi && keymap_ram.code[1][KEYMAP_ANSI_ENTRY_KEY] == VIA_TRNS) {
+        keymap_ram.code[1][KEYMAP_ANSI_ENTRY_KEY] = KC_ANSI;
+    }
 }
 
 bool keymap_reset_defaults(void)

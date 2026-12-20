@@ -15,7 +15,7 @@
 #include "matrix.h"
 
 #define KEYMAP_LAYERS        4u /* 0 base, 1 Fn, 2 Bluetooth (later), 3 ANSI (feature 4) */
-#define KEYMAP_DEFAULT_TABLES 2u /* defaults of layers 0 and 1; layers 2 and 3 default to all transparent */
+#define KEYMAP_DEFAULT_TABLES 2u /* defaults of layers 0 and 1; layer 2 all transparent, layer 3 see below */
 #define KEYMAP_MACRO_BYTES    64u /* vial.md 4: 0D = 00 40 */
 #define KEYMAP_MACROS         16u /* vial.md 4: 0C */
 #define KEYMAP_COMBOS         8u  /* vial.md 4.1: 0D op 00 */
@@ -26,6 +26,12 @@
 #define VIA_MO(n)     (0x5220u | (n)) /* momentary layer n while held */
 #define VIA_MO_FIRST  0x5220u
 #define VIA_MO_LAST   0x523Fu
+#define KC_ANSI       0x7E00u /* vial.md 8.3: ANSI mode (feature 4, ansi.md) */
+#define KC_USB        0x7E01u /* vial.md 8.3: output to USB (nothing until Bluetooth) */
+
+#define KEYMAP_ANSI_LAYER     3u  /* ansi.md 4: active while ANSI mode is on */
+#define KEYMAP_ANSI_ENTRY_KEY 56u /* ansi.md 9: layer 1, right Shift = KC_ANSI by default */
+#define KEYMAP_REVISION       0x01u /* vial.md 7.2: slot byte 0x330; FF = written before 0.4.0 */
 
 extern const uint16_t keymap_default[KEYMAP_DEFAULT_TABLES][KEY_COUNT];
 
@@ -39,8 +45,12 @@ extern keymap_ram_t keymap_ram;
 
 /* A physical key sits at this index (keys.md 2: 82 of the 128). */
 bool keymap_key_present(unsigned key);
-/* Default of (layer, key): keys.md 4 for layers 0 and 1, transparent for layers 2 and 3; 0000 where no key is. */
+/* Default of (layer, key): keys.md 4 for layers 0 and 1, transparent for layer 2, ansi.md 4's ANSI layer for layer 3
+ * (transparent but for seven keys); 0000 where no key is. */
 uint16_t keymap_default_code(unsigned layer, unsigned key);
+/* vial.md 7.3 / ansi.md 9: a keymap loaded from a slot with revision FF (saved by 0.3.x), upgraded in RAM: layer 3
+ * all 0001 -> the default ANSI layer; layer 1 index 56 = 0001 and no 7E00 anywhere -> 7E00 there. */
+void keymap_upgrade_from_0_3(void);
 /* vial.md 7.5 (VIA 0A): every layer back to the defaults, macros and combos zeroed. True if anything changed. */
 bool keymap_reset_defaults(void);
 /* What the key engine types: the RAM image (0000 outside the 4 x 128). */

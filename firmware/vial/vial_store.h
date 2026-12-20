@@ -30,7 +30,8 @@
 #define VSTORE_OFF_KEYMAP   0x010u /* 4 x 82 x 16-bit little-endian */
 #define VSTORE_OFF_MACROS   0x2A0u
 #define VSTORE_OFF_COMBOS   0x2E0u
-#define VSTORE_OFF_RESERVED 0x330u /* FF */
+#define VSTORE_OFF_REVISION 0x330u /* keymap revision: FF = 0.3.x (upgraded in RAM at load), 01 = 0.4.0 */
+#define VSTORE_OFF_RESERVED 0x331u /* FF */
 #define VSTORE_OFF_CRC      0x3FCu /* CRC-32 (IEEE) of 000-3FB, little-endian */
 
 /* CRC-32/ISO-HDLC: reflected polynomial 0xEDB88320, init and final xor FFFFFFFF. */
@@ -43,7 +44,8 @@ void vstore_encode(uint32_t gen, uint8_t out[VSTORE_SLOT_SIZE]);
 /* A valid slot into the RAM keymap; positions without a key read 0000. */
 void vstore_decode(const uint8_t *slot);
 
-/* At start (vial.md 7.3): the valid slot with the higher generation, else the defaults (nothing written).
+/* At start (vial.md 7.3): the valid slot with the higher generation, else the defaults (nothing written). A slot
+ * with revision FF is upgraded in RAM only (keymap_upgrade_from_0_3); the next save writes revision 01.
  * Returns the slot loaded (0 = A, 1 = B) or -1. */
 int vstore_load(const uint8_t *page);
 

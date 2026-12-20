@@ -300,6 +300,42 @@ static void test_led(void)
     CHECK(led_pattern(LED_OFF, 0) == 0 && led_pattern(LED_OFF, 100) == 0 && led_pattern(LED_OFF, 2000) == 0 &&
               led_pattern(LED_OFF, 12345) == 0,
           "off (also configured and running: no heartbeat)");
+
+    /* ansi.md 11.4 V39: cyan (0,255,255) groups N = 1, P = 2000, G = 0 from entry at t = 0 */
+    const uint8_t CYAN = LED_G | LED_B;
+    bool v39 = led_pattern(LED_ANSI, 0) == 0;
+    for (uint32_t t = 1; t <= 6000u && v39; t++) {
+        uint32_t ph = t % 2000u;
+        v39 = led_pattern(LED_ANSI, t) == ((ph >= 1u && ph <= 999u) ? CYAN : 0u);
+    }
+    CHECK(v39 && led_pattern(LED_ANSI, 1) == CYAN && led_pattern(LED_ANSI, 999) == CYAN &&
+              led_pattern(LED_ANSI, 1000) == 0 && led_pattern(LED_ANSI, 2000) == 0 && led_pattern(LED_ANSI, 2001) == CYAN,
+          "V39: cyan t = 1-999, off t = 1000-2000, on from t = 2001");
+
+    /* priority (indicators.md 5, ansi.md 8): hand-off > waiting for the host > nothing while suspended > ANSI > off */
+    CHECK(led_choose(true, true, false, true) == LED_HANDOFF && led_choose(false, true, false, true) == LED_WAIT_HOST &&
+              led_choose(false, false, true, true) == LED_OFF && led_choose(false, false, false, true) == LED_ANSI &&
+              led_choose(false, false, false, false) == LED_OFF,
+          "ANSI is the lowest pattern and not shown while suspended");
+
+    led_ctl_t c;
+    led_ctl_init(&c, LED_WAIT_HOST, 0);
+    (void)led_ctl_update(&c, LED_OFF, 0, 100);
+    CHECK(led_ctl_update(&c, LED_ANSI, 1, 5000) == 0 && led_ctl_update(&c, LED_ANSI, 1, 5001) == CYAN &&
+              led_ctl_update(&c, LED_ANSI, 1, 6000) == 0 && led_ctl_update(&c, LED_ANSI, 1, 7001) == CYAN,
+          "V39: the blink starts at entry");
+    CHECK(led_ctl_update(&c, LED_OFF, 1, 7002) == 0 && c.state == LED_OFF, "V40: leave: fully off at once");
+    (void)led_ctl_update(&c, LED_ANSI, 2, 8000);
+    CHECK(led_ctl_update(&c, LED_ANSI, 2, 8500) == CYAN, "re-entered: on");
+    CHECK(led_ctl_update(&c, LED_ANSI, 3, 8600) == 0 && led_ctl_update(&c, LED_ANSI, 3, 8601) == CYAN,
+          "V23: a new entry within one pass restarts the blink");
+    CHECK(led_ctl_update(&c, LED_OFF, 3, 9000) == 0 && c.state == LED_OFF, "V42: dark while suspended");
+    CHECK(led_ctl_update(&c, LED_ANSI, 3, 20000) == 0 && led_ctl_update(&c, LED_ANSI, 3, 20001) == CYAN &&
+              led_ctl_update(&c, LED_ANSI, 3, 21000) == 0,
+          "V42: after resume the blink restarts from its start");
+    CHECK(led_ctl_update(&c, LED_HANDOFF, 3, 21100) == (LED_R | LED_G | LED_B), "an event pattern replaces it");
+    CHECK(led_ctl_update(&c, LED_ANSI, 3, 21200) == 0 && led_ctl_update(&c, LED_ANSI, 3, 21201) == CYAN,
+          "and it is set again when that pattern ends");
 }
 
 /* ---- flash-layout.md "ROM block vectors" (emulated A0.12, all 192 blocks) ------------------------------------- */

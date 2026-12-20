@@ -36,7 +36,8 @@ C_TESTS = {
     "host_core_test": (("core/vendor.c", "core/topre.c", "core/calib.c", "core/matrix.c", "core/journal.c",
                         "core/crc16.c", "core/led.c"), ()),
     "host_keys_test": (("core/scan_seq.c", "core/matrix.c", "core/calib.c", "core/keymap.c", "core/keys.c",
-                        "core/report.c"), ()),
+                        "core/ansi.c", "core/report.c"), ()),
+    "host_ansi_test": (("core/keymap.c", "core/keys.c", "core/ansi.c", "core/report.c", "core/matrix.c"), ()),
     "host_vial_test": (("core/keymap.c", "core/matrix.c", "vial/vial.c", "vial/vial_store.c",
                         "usb/usb_descriptors.c"), ("RC1_NKRO=1", "RC1_VIAL=1")),
 }

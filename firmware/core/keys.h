@@ -7,6 +7,9 @@
  * - Keyboard state: modifier bits, six boot slots in press order (a seventh key evicts the oldest), a bitmap of
  *   usages 0x00-0xE7 (modifiers included), all reference-counted.
  * - Consumer state: a 20-bit bitmap in usb.md 7.2's order, reference-counted.
+ * - Modified keys (keys.md 7.2): the mask in a report of its own, a gap report when the usage is already down, and
+ *   the next usage press ends them. ANSI mode (ansi.md 3-7): layer 3 while on, entry 7E00, exit codes, the
+ *   left-Shift translation table with left Shift derived (hidden while a lifted key is live).
  *
  * SPDX-License-Identifier: MIT
  */
@@ -32,6 +35,11 @@ void keys_edge(uint8_t key, bool pressed);
 const kb_state_t *keys_state(void);
 uint32_t keys_consumer(void);
 uint16_t keys_resolve(uint8_t key); /* what a press of `key` would produce now */
+
+/* ANSI compatibility mode (ansi.md, feature 4): on while M is set; entered by a KC_ANSI press, left by an exit code.
+ * keys_ansi_entries() counts entries since start, so a leave-and-enter within one pass still restarts the LED. */
+bool keys_ansi(void);
+uint32_t keys_ansi_entries(void);
 
 /* Consumer usage of a bit (usb.md 7.2), and the bit of a VIA code (0x00A8...), or -1. */
 uint16_t keys_consumer_usage(unsigned bit);

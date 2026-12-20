@@ -20,7 +20,8 @@ static uint8_t s_buf[VSTORE_SLOT_SIZE];
 
 _Static_assert(VSTORE_OFF_KEYMAP + KEYMAP_LAYERS * VSTORE_KEYS * 2u == VSTORE_OFF_MACROS, "7.2 keymap size");
 _Static_assert(VSTORE_OFF_MACROS + KEYMAP_MACRO_BYTES == VSTORE_OFF_COMBOS, "7.2 macro size");
-_Static_assert(VSTORE_OFF_COMBOS + KEYMAP_COMBOS * KEYMAP_COMBO_BYTES == VSTORE_OFF_RESERVED, "7.2 combo size");
+_Static_assert(VSTORE_OFF_COMBOS + KEYMAP_COMBOS * KEYMAP_COMBO_BYTES == VSTORE_OFF_REVISION, "7.2 combo size");
+_Static_assert(VSTORE_OFF_REVISION + 1u == VSTORE_OFF_RESERVED, "7.2 revision byte");
 _Static_assert(VSTORE_SLOTS * VSTORE_SLOT_SIZE == VSTORE_PAGE_SIZE, "two slots per page");
 
 uint32_t vstore_crc32(const uint8_t *p, size_t n)
@@ -64,8 +65,9 @@ bool vstore_slot_valid(const uint8_t *slot, uint32_t *gen)
 
 void vstore_encode(uint32_t gen, uint8_t out[VSTORE_SLOT_SIZE])
 {
-    memset(out, 0, VSTORE_OFF_RESERVED);
-    memset(&out[VSTORE_OFF_RESERVED], 0xFF, VSTORE_SLOT_SIZE - VSTORE_OFF_RESERVED);
+    memset(out, 0, VSTORE_OFF_REVISION);
+    memset(&out[VSTORE_OFF_REVISION], 0xFF, VSTORE_SLOT_SIZE - VSTORE_OFF_REVISION);
+    out[VSTORE_OFF_REVISION] = KEYMAP_REVISION;
     memcpy(&out[VSTORE_OFF_MAGIC], MAGIC, 4);
     out[VSTORE_OFF_LAYERS] = KEYMAP_LAYERS;
     out[VSTORE_OFF_KEYS] = VSTORE_KEYS;
@@ -116,7 +118,11 @@ int vstore_load(const uint8_t *page)
     }
     s_current = (vb && (!va || gb > ga)) ? 1 : 0;
     s_gen = s_current ? gb : ga;
-    vstore_decode(page + (unsigned)s_current * VSTORE_SLOT_SIZE);
+    const uint8_t *slot = page + (unsigned)s_current * VSTORE_SLOT_SIZE;
+    vstore_decode(slot);
+    if (slot[VSTORE_OFF_REVISION] == 0xFFu) {
+        keymap_upgrade_from_0_3(); /* RAM only: nothing is written at load */
+    }
     return s_current;
 }
 
