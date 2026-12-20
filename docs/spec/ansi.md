@@ -293,12 +293,12 @@ its remembered code's release (`7E00` releases do nothing).
 
 | # | Question | Confidence |
 |---|---|---|
-| 1 | Remember the mode across replug (a byte in the slot's reserved area, [vial.md](vial.md) 7.2)? ikarosu does not. 0.4.0: not remembered. | decision pending (user) |
+| 1 | Remember the mode across replug (a byte in the slot's reserved area, [vial.md](vial.md) 7.2)? ikarosu does not. **Not remembered** (user, 2026-12-20): off at every start. | decided |
 | 2 | Cyan as the mode's colour (section 8) instead of ikarosu's orange. | [D]; user to confirm on the real LED |
 | 3 | A fifth Vial layer (layer 4, "ANSI Shift") to make the shifted half editable: plain kc = lifted, `LSFT(kc)` = kept, transparent = no translation. Needs Vial layer count 5, store format `RV02` (164 more bytes fit in the reserved 204) and the remap app. Not for 0.4.0. | idea, not decided |
 | 4 | No translation while Ctrl/Alt/GUI is held (5.1 item 3): not user-tested on any board. If a symbol-defined shortcut (e.g. Ctrl + Shift + " in some app) is missed, revert to ikarosu's "translate under any modifier". | [D] |
 | 5 | Ending lifted keys on the next press (5.3): not user-tested; the same rule for modified keys is (ikarosu 1.1.2). | [D], low risk |
-| 6 | 半角/全角 as an exit key on a US host means `` ` `` is only typed by leaving the mode (or by left Shift + @). Kept from ikarosu. | [I] |
+| 6 | 半角/全角 as an exit key on a US host means `` ` `` is only typed by leaving the mode (or by left Shift + @). Kept from ikarosu; the user confirmed 半角/全角 stays an exit key (2026-12-20). | decided |
 | 7 | bada-tide (feature 6): ikarosu refuses and ends leases while the mode is on. Decide in that feature's spec. | later |
 | 8 | Right Shift held when the mode is entered (possible only if the user moves `7E00` off index 56): a lifted key then clears only left Shift and the host still sees right Shift. Accepted. | [D] |
 
