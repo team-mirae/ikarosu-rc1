@@ -26,3 +26,10 @@ Every install on a real RC1, newest last. One change per install; the user check
   default keymap (Topre-function slots such as Fn + 1–4, Q–R, F1–F4 as `KC_NO`). A rebind survived a power cycle.
   **Round trip:** with that remap saved, `ikarosu-rc1 flash` put stock A0.12 back (types; the eco key cycles the
   LED normally), then reinstalled 0.3.0 (`A0.03`).
+- 2026-12-20: **firmware 0.3.1** (`ikarosu-rc1-0.3.1-c1hj.rfb`, A0.04: no running heartbeat, LED off once the host
+  configures the device) installed with `ikarosu-rc1 flash` over 0.3.0. Came back as `C1HJ53 A0.04`. User: it feels
+  much steadier to type on than stock A0.12 (cause unknown; see openhhkb `analysis/sensing-comparison*.md`).
+- 2026-12-20: **firmware 0.3.3** (`ikarosu-rc1-0.3.3-c1hj.rfb`, A0.06: learners on 4 ms steps, actuation bias B = 42)
+  installed with `ikarosu-rc1 flash` over 0.3.1 (0.3.2 was never installed). Came back as `C1HJ53 A0.06`. User: it
+  works. The emulator predicted more chatter than stock with a finger hovering at the press point; nothing was
+  reported on hardware, but the hover test was not done specifically.
