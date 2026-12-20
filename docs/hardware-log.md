@@ -33,3 +33,7 @@ Every install on a real RC1, newest last. One change per install; the user check
   installed with `ikarosu-rc1 flash` over 0.3.1 (0.3.2 was never installed). Came back as `C1HJ53 A0.06`. User: it
   works. The emulator predicted more chatter than stock with a finger hovering at the press point; nothing was
   reported on hardware, but the hover test was not done specifically.
+- 2026-12-20: **firmware 0.4.0** (`ikarosu-rc1-0.4.0-c1hj.rfb`, A0.07: US ANSI compatibility mode, feature 4)
+  installed with `ikarosu-rc1 flash` over 0.3.3. Came back as `C1HJ53 A0.07`. User: typing, the Fn layer and ANSI
+  mode work, and a USB replug puts it back in normal mode. The individual exit keys and Shift sequences from the
+  install checklist were not reported one by one.
