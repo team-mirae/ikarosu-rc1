@@ -133,7 +133,7 @@ Output in `firmware/build/`:
 - `ikarosu-rc1-0.4.0-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
   tag `C1HJ####` and version `0A 00 00 07` (A0.07). It also prints the E1 payload.
 
-The build prints the flash and RAM it uses. 0.4.0 (Vial and NKRO, the default): **flash 24,652 of 131,072 bytes
+The build prints the flash and RAM it uses. 0.4.0 (Vial and NKRO, the default): **flash 24,644 of 131,072 bytes
 (18.8 %), RAM 8,408 of 65,536 bytes static** (.data 40, .bss 8,368), main stack 57,128 bytes with a 4,096 reserve.
 `RC1_VIAL=0`: flash 20,364 (0.3.0 figure), RAM 6,332. The embedded definition is 433 bytes of LZMA (983 bytes of JSON), keyboard
 ID `7391dc15e635249d`. The version string inside the image is
