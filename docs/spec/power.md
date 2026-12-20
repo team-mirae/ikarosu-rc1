@@ -5,6 +5,10 @@ behaviour run in the emulator (`openhhkb/tools/rc1-emu`), the printed manual (`E
 passthrough captures and the read-only RAM/ROM dumps of our unit. Board: REALFORCE RC1 JIS (`C1HJ`),
 STM32L433RCT6, built-in 3.7 V 720 mAh Li-ion cell.
 
+ikarosu-rc1 (2026-12-20): feature 5's first slice, the battery level on request, is specified in section 4.5
+(read-only gauge access); implementation not started. Everything else here describes A0.12 and is not implemented
+yet; section 4.5 says what ikarosu-rc1 does about each area meanwhile.
+
 Related specs: [indicators.md](indicators.md) (every LED pattern named here), [bluetooth.md](bluetooth.md) (radio
 module, link states, slots).
 
@@ -139,7 +143,99 @@ Other gauge writes: VAlrtTh = `D4A0` when charging stops and `D464` (min 2.00 V)
 TAlrtTh = `E2E1` from one place not yet identified (open question 6). [S]
 
 Deliberate freedom: ikarosu-rc1 may use Maxim's published EZ or custom-model procedure instead, as long as the
-model values above (which describe this cell) are kept. [G]
+model values above (which describe this cell) are kept. [G] (Not used by the battery-level slice: section 4.5 is
+read-only.)
+
+### 4.5 ikarosu-rc1: battery level on request (feature 5, first slice)
+
+**Decision (2026-12-20, the user's call): the keyboard shows its battery only when asked.** One key, one solid
+colour for 1 s ([indicators.md](indicators.md) 5.1). Nothing else about the battery is shown or done automatically.
+Labels in this section: **[D]** decision for ikarosu-rc1, other labels as above.
+
+#### Scope of this slice
+
+| Area | What ikarosu-rc1 does for now |
+|---|---|
+| Battery level on request | **This slice**: read the gauge when the battery key is pressed and show the level ([indicators.md](indicators.md) 5.1). |
+| Charging (section 9) | **Not implemented.** The current firmware drives PC9 and PC7 push-pull **low** from boot and never changes them (firmware 0.4.0, `firmware/platform/board.c`: "It never enables charging"). If PC9 is an active-high charger enable, as section 2 guesses [G], **the battery does not charge under ikarosu-rc1**. See open question 12; this slice does not change those pins. |
+| Charging indicator (orange, indicators.md #14) | **Never shown** (user decision 2026-12-20): plugged into USB means charging; no indicator is needed. |
+| Low-battery alert (section 9.2, indicators.md #15) | **Never shown** (user decision 2026-12-20): no automatic battery LEDs. |
+| Power button, power-off, sleep, STOP2, eco (sections 5-7) | Not implemented. On battery the firmware keeps the rails down and idles with the LED off, so the battery key works **on USB power only** for now. |
+| Battery level over Bluetooth (bluetooth.md 5.6) | Not implemented (no Bluetooth). |
+| Writes to the gauge | **None** (below). |
+
+#### Peripheral set-up
+
+Once, when the keyboard starts its USB-powered run, after the clock is at 80 MHz (PCLK1 = 20 MHz):
+
+1. Enable the I2C2 clock (RCC APB1ENR1, I2C2EN). I2C2SEL stays at its reset value (PCLK1).
+2. PB13 = I2C2_SCL, PB14 = I2C2_SDA: alternate function **AF4**, **open-drain**, no internal pull (the board
+   has its own pull-ups: A0.12 enables none [S]), very high speed as A0.12 (any speed setting works at 400 kHz).
+   Write the AF number before switching the mode to AF.
+3. I2C2 with PE = 0: TIMINGR = **`0x00100822`** (A0.12's value for a 20 MHz PCLK1, about 400 kHz; the gauge
+   allows up to 400 kHz). Analog filter on (reset value), digital filter 0, no own address. Then PE = 1.
+   If PCLK1 is ever changed, TIMINGR must be recomputed for at most 400 kHz (RM0394, I2C timings).
+
+#### Read-only
+
+**Decision [D]: ikarosu-rc1 never writes to the gauge.** No initialisation (section 4.4), no alert thresholds,
+no clearing of Status.POR. Reasons:
+
+- The gauge is powered by the cell, not by the MCU, so it keeps the configuration A0.12 wrote (section 4.4)
+  through MCU resets and firmware installs as long as the battery stays connected. A read-only approach gives a
+  valid RepSOC whenever A0.12 configured the gauge last and it has not been reset since; the POR check below
+  detects the other case.
+- Owning the gauge's configuration (section 4.4 or Maxim's EZ procedure) is more code and a new way to leave the
+  gauge misconfigured, for nothing this slice needs.
+- If the gauge was reset, leaving POR set means A0.12 re-initialises it at its next start after the user goes back
+  to stock (section 4.4, mode 1) [S].
+
+(Writes to the gauge, if a later slice ever adds them, go to the gauge chip's own registers. They never touch MCU
+flash.)
+
+#### Reading the level
+
+**Only on a press of the battery key** ([indicators.md](indicators.md) 5.1). No polling and no background reads:
+nothing else in ikarosu-rc1 uses the level, and the gauge measures on its own. The key engine only records the
+request; the main loop does the reads outside interrupts and outside a scan slot.
+
+Each read is a 2-byte register read at 7-bit address **0x36**: START, `0x6C`, register address, repeated START,
+`0x6D`, two data bytes (ACK the first, NACK the second), STOP. The value is little-endian (first byte = low).
+
+1. **Status (0x00).** If bit 1 (POR) is set, the gauge has been reset since A0.12 last configured it. Its model,
+   capacity and sense-resistor settings are then the chip's defaults and RepSOC is not trusted → **no level**.
+2. **FStat (0x3D).** If bit 0 (DNR, data not ready) is set → **no level**.
+3. **RepSOC (0x06)** → **level = (RepSOC >> 8) + 1, capped at 100** (a whole percent, 1-100).
+
+The formula is A0.12's (section 4.2) [S], kept on purpose [D] so that ikarosu-rc1 and A0.12 (and CONNECT) give
+the same number for the same gauge reading. RepSOC's unit is 1/256 %; the +1 makes 0.x % read as 1 % and
+99.x % as 100 %. Our unit's RAM block 159 agrees: byte 0 = 100 % with bytes 4-5 = `0x63E7` (99.9 %), if those
+bytes are RepSOC (section 4.3) [D][G]. RepSOC can be a little above 100 % (`0x64AF` was seen): the cap handles it.
+In raw terms the bands of [indicators.md](indicators.md) 5.1 start at RepSOC `0x4500` (green) and `0x1D00`
+(yellow).
+
+#### Errors
+
+- Each transfer has a **2 ms** timeout (a good read takes about 0.1 ms at 400 kHz). A NACK on the address or
+  data, a bus error, an arbitration loss or a timeout → **no level**. Stop at the first failure; **no retry**.
+- After a timeout or bus error, reset the peripheral: PE = 0, keep it 0 for at least 3 APB1 clock cycles, PE = 1.
+  The next press starts clean.
+- A failed press therefore pauses the main loop for at most about 2 ms. Keys are not lost (the next scan pass
+  sees them) and USB polls are NAKed by the hardware meanwhile.
+- **No level shows nothing** [D]: the LED does not change and no error colour is shown. A wrong colour would be
+  worse than none, and an error pattern would be one more thing to learn. Gauge absent, not answering, reset (POR)
+  or not ready all look the same: no flash.
+- A gauge that holds SDA low stays "no level" until the next power cycle. No bus-recovery clocking is done
+  (accepted: not seen, and harmless).
+
+#### USB power vs battery
+
+- On USB power (the only state in which ikarosu-rc1 runs keys today), the level is RepSOC as read. Unlike A0.12
+  it is never forced to 100 % (A0.12 forces 100 % when its charge state machine says "full", section 9.1;
+  ikarosu-rc1 has no charge state machine).
+- If the battery charges, the level rises over time; if it does not (open question 12), it stays where it is or
+  falls slowly. The battery check is itself a way to see which: compare the colour after some days.
+- When battery-powered running arrives in a later slice, the same read and display apply unchanged.
 
 ## 5. Power states and the power button
 
@@ -259,7 +355,7 @@ action 1; for Lv4 with action 2, "wireless off" unless connected, else nothing.
 | Power off | Power-off procedure (yellow fade, Off) | No power-off ([M] "USB 給電中は、自動電源オフしません"). If not connected, switch the output to USB. |
 | Wireless off | Radio idle (`B4 01`), link state Idle, LED cleared; any key reconnects [M] | As above |
 
-### 7.4 Fn+ECO (Fn+F12)
+### 7.4 Fn+ECO (Fn+F11, the position of `10B0` in A0.12's default keymap, keys.md 5)
 
 Cycles Lv1 → Lv2 → Lv3 → Lv4 → Lv1 (from "off" it goes to Lv1) and blinks green "level" times (indicators.md
 #8). The change is in RAM until saved (Fn+SAVE). [S][M]
@@ -279,6 +375,11 @@ Cycles Lv1 → Lv2 → Lv3 → Lv4 → Lv1 (from "off" it goes to Lv1) and blink
 - Manual hint: with no bond saved, plugging USB puts the keyboard in USB mode. [M]
 
 ## 9. Charging
+
+**ikarosu-rc1: not implemented yet** (section 4.5, scope). PC9 and PC7 stay low; whether the battery charges
+under ikarosu-rc1 is open question 12. If charging is implemented later, the temperature limits below (stop above
+39 °C or at 4 °C and below, start only at 10-35 °C) are safety behaviour and must come with it. The orange charging
+LED is never shown (user decision 2026-12-20).
 
 ### 9.1 State machine [S]
 
@@ -301,7 +402,8 @@ When full, the battery level reported to the host is forced to 100 % (bluetooth.
 
 ### 9.2 Low battery
 
-- **≤ 10 %**, not charging, On: the low-battery alert (indicators.md #15) every 10 s. [S]
+- **≤ 10 %**, not charging, On: the low-battery alert (indicators.md #15) every 10 s. [S] **ikarosu-rc1 never
+  shows it** (user decision 2026-12-20: the keyboard shows its battery only when asked, section 4.5).
 - No automatic power-off at a critical level was found in A0.12 (the gauge VEmpty 3.20 V drives RepSOC to 0 %);
   the cell's own protection ends operation. [S][G]
 
@@ -336,6 +438,25 @@ When full, the battery level reported to the host is forced to 100 % (bluetooth.
 | Full, battery 97 % | charging again |
 | Battery boot (PC6 high) | Off and STOP2, no LED; button press → on, pairing slot 1 if no saved output |
 
+ikarosu-rc1 battery level (section 4.5; colours in [indicators.md](indicators.md) 5.1). Status = `0x0000` and FStat
+DNR clear unless stated:
+
+| Input | Level | Shown |
+|---|---|---|
+| RepSOC `0x0000` (0 %) | 1 % | red |
+| RepSOC `0x1CFF` (28.99 %) | 29 % | red |
+| RepSOC `0x1D00` (29.0 %) | 30 % | yellow |
+| RepSOC `0x44FF` (68.99 %) | 69 % | yellow |
+| RepSOC `0x4500` (69.0 %) | 70 % | green |
+| RepSOC `0x6300` (99.0 %) | 100 % | green |
+| RepSOC `0x6400` (100.0 %) | 101 → 100 % (cap) | green |
+| RepSOC `0xFFFF` | 256 → 100 % (cap) | green |
+| Status `0x0002` (POR), any RepSOC | no level | nothing (LED unchanged) |
+| FStat `0x0001` (DNR), any RepSOC | no level | nothing |
+| Address 0x36 NACKed (gauge absent) | no level | nothing; next press tries again |
+| SCL/SDA held, transfer times out after 2 ms | no level | nothing; I2C2 reset (PE 0 → 1) |
+| Any of the above | - | no I2C write is ever issued |
+
 ## 12. Open questions
 
 1. **PC9/PC7**: which charger IC and which of its pins (enable, current set, status). Measure on the board. [G]
@@ -353,3 +474,15 @@ When full, the battery level reported to the host is forced to 100 % (bluetooth.
 10. Is the first power-off after reset really silent on the real unit (no yellow), and does the keyboard come
     up Off after the battery is reconnected? [HW pending]
 11. Real current draw in Sleep and STOP2 (target: weeks of standby; the manual says about one month per charge).
+12. **Safety: does the battery charge under ikarosu-rc1?** The current firmware drives PC9 and PC7 low from boot
+    and never changes them (section 4.5). A0.12 drives PC9 high 150 ms after USB power appears and low to stop or
+    when full (section 9.1), so PC9 is most likely an active-high charger enable [S][G]. If so, **the battery never
+    charges while ikarosu-rc1 runs**: it self-discharges and, if the board also draws from the cell on USB (power
+    path unknown), runs down until the cell's protection cuts it off; a Li-ion cell kept empty for months can be
+    damaged. If PC9 is instead active-low, or the charger runs on its own, the battery may charge, at the lower
+    current (PC7 low) and without A0.12's 10-35 °C rule (the charger IC may have its own limits [G]). Until this is
+    known: going back to A0.12 for a while charges the battery as stock does. The battery check of section 4.5 can
+    show the trend over days on USB without any write. Finding out for sure needs the board (question 1). [G]
+13. With the gauge reset (Status.POR set, e.g. after the battery was disconnected), the read-only approach shows no
+    level until A0.12 runs once and re-initialises the gauge. Acceptable, or should a later slice initialise the
+    gauge (section 4.4, writes to the gauge only)? [D pending]

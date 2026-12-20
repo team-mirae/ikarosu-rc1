@@ -173,6 +173,7 @@ Layer 1 (Fn), changes from the table above:
 | 32 | D | `00A8` Mute (HHKB) |
 | 33 | F | `00B0` Eject (HHKB) |
 | 56 | Shift (right) | `7E00` ANSI mode, from 0.4.0 (feature 4, [ansi.md](ansi.md)); `0001` before |
+| 120 | F10 | `7E0A` Battery, with feature 5's first slice ([indicators.md](indicators.md) 5.1); `0000` (no key) before |
 | 57, 63, 69, 67, 59 | the keys moved above | `0001` transparent (each Fn key's own layer-1 entry is never used) |
 
 Every other layer-1 key is as the table above (F6/F7/F8 mute and volume, arrows Home/PgUp/PgDn/End, - Print
@@ -201,7 +202,7 @@ functions from the manual's table and reviews; the pairing of code to function i
 | Esc (109) | `10A1` | PAIR ESC: cancel pairing (by position) | no key; item 5 |
 | Del (75) | `1099` | PAIR DEL: delete pairings | no key; item 5 |
 | F9 (119) | `10A2` | PAIR CHK: show slot on LED (by position) | no key; item 5 |
-| F10 (120) | `10B3` | BATT CHK: battery level on LED | no key; item 5 |
+| F10 (120) | `10B3` | BATT CHK: battery level on LED | no key; then **Battery** `7E0A` with feature 5's first slice ([indicators.md](indicators.md) 5.1) |
 | F11 (121) | `10B0` | ECO: cycle eco mode | no key; item 5 |
 | F12 (122) | `1001` | SAVE: save settings (by position) | no key (Vial saves by itself) |
 | F1-F4 (111-114) | `1014`-`1017` | MAP1-MAP4: switch Topre keymap | no key (Vial's layers replace Topre's four maps) |

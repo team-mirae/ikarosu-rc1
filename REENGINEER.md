@@ -30,7 +30,10 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
    3. Support in [ikarosu.teammirae.com](https://ikarosu.teammirae.com), the remap app in the ikarosu repo.
    4. US ANSI compatibility (ANSI mode on the JIS board). Spec complete for firmware 0.4.0
       ([docs/spec/ansi.md](docs/spec/ansi.md), 2026-12-20); implementation not started.
-   5. The rest, including eco mode, power and Bluetooth.
+   5. The rest, including eco mode, power and Bluetooth. First slice: **battery level on request** (Fn + F10, one
+      solid colour for 1 s: green ≥ 70 %, yellow 30-69 %, red < 30 %; read-only gauge access). Spec complete
+      ([docs/spec/power.md](docs/spec/power.md) 4.5, [docs/spec/indicators.md](docs/spec/indicators.md) 5.1,
+      2026-12-20); implementation not started. Charging, power-off, sleep, eco and Bluetooth come later.
    6. [bada-tide](https://github.com/team-mirae/bada/blob/dev-latest/docs/bada-tide-v1.md) compatibility, low
       priority (added 2026-12-20). This is the keyboard side of bada-tide v1 on the vendor channel, as dmk's
       `HHKB_TIDE` does it on the Hybrid. An input method holds a RAM-only lease, receives the language keys as
@@ -45,6 +48,13 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
    3. Scanning, keys and calibration, then each feature above in order, one at a time.
 
 ## Decided
+
+- **The LED is off unless the user needs to act or the keyboard is in a special temporary state** (2026-12-20,
+  the user's call), such as ANSI mode. Every LED pattern in future specs follows this rule
+  (`docs/spec/indicators.md` 1.1, 5.2). Two decisions of the same day apply it: the keyboard shows its battery
+  only when asked (no low-battery alert, no automatic battery LEDs), and there is no charging indicator (USB
+  plugged in means charging). The charging LED is a separate matter from whether the firmware enables the
+  charger (`docs/spec/power.md` open question 12).
 
 - **Topre's updater stays** (2026-12-20). It is at `0x08000000` and is never written. Our application lives where
   A0.12's does and must always be able to hand off to the updater, so `openrealforce firmware-flash` can put A0.12

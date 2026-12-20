@@ -4,6 +4,9 @@ Status: written 2026-12-20 from Topre's A0.12 application (`C1HJ_verA012.rfb`), 
 A0.12's own LED code in the emulator (`openhhkb/tools/rc1-emu`). Not yet checked against the real LED except where
 marked. Board: REALFORCE RC1 JIS (`C1HJ`), STM32L433RCT6.
 
+ikarosu-rc1 (2026-12-20): the LED rule (section 1.1), the battery check with its own thresholds (section 5.1, feature
+5's first slice; implementation not started) and every pattern checked against the rule (section 5.2).
+
 Related specs: [power.md](power.md) (power states, charging, battery level, eco mode, sleep),
 [bluetooth.md](bluetooth.md) (link states and slots that most patterns report).
 
@@ -15,6 +18,22 @@ Confidence labels used below: **[HW]** confirmed on our hardware, **[E]** seen i
 
 Drive the one status LED (between F12 and Delete) so the user can see the connection (USB or Bluetooth slot),
 pairing, power-off, charging, low battery and the result of Fn functions.
+
+### 1.1 ikarosu-rc1 LED rule
+
+**Decision (2026-12-20, the user's call): the LED is off unless there is a genuine reason the user needs to take
+action, or the keyboard is in a special temporary state (such as US ANSI compatibility mode).** It is a design rule
+for every future spec, not only for the battery. Two decisions of the same day apply it:
+
+- **The keyboard shows its battery only when asked** (the battery key, section 5.1). No automatic battery LEDs:
+  A0.12's low-battery alert (row 15) is not implemented.
+- **No charging indicator** (row 14 is not implemented): if USB is plugged in, the battery is charging, and no
+  indicator is needed. (This is about the LED only. Whether the firmware actually enables the charger is a
+  separate question: power.md open question 12.)
+
+Read with the battery decision, the rule also allows a short answer to something the user has just asked for with
+a key whose only effect is that answer (battery check, slot check). Section 5.2 checks every pattern against the
+rule.
 
 ## 2. Hardware
 
@@ -116,22 +135,24 @@ blink count is index + 1.
 | 3 | **Connecting to bonded slot N** (power-on, Fn+1…4 on a bonded slot, link lost) | Pattern, blue *groups*: N blinks of 100 on/100 off, then 300 ms off, repeated | Connected or timeout | [S]. The manual's "接続待ち: Bluetooth 青点灯" describes this loosely [M]. |
 | 4 | **Waiting for USB** (output switched to USB, host not yet configured the device) | Pattern, green *solid* | Configured | [S] |
 | 5 | **Connected** | Pattern cleared, then flash *solid for 1200 ms*: blue (Bluetooth) or green (USB) | 1.2 s | [S]; [M] "接続完了 … (その後消灯)" |
-| 6 | **Slot check** (Fn+F10 PAIR CHK, or a short power-button press while connected) | USB: flash green *solid 2200 ms*. Bluetooth slot N: flash blue *N blinks, P = 500* (250/250) | — | [S]; [M] "接続中スロット確認" |
-| 7 | **Battery check** (Fn+F11 BATT CHK) | Flash *solid 1000 ms*: green if level ≥ 30 %, yellow if 10–29 %, red if < 10 % | 1 s | [S]; [M] same thresholds |
-| 8 | **Eco level** (Fn+F12 ECO, cycles Lv1→Lv2→Lv3→Lv4→Lv1) | Flash green *N blinks, P = 500*, N = new level (1–4) | — | [S]. The manual says "緑点灯（その後消灯）, OFF は赤点灯" [M]; A0.12's key never reaches OFF, and no red eco pattern was found. See open question 3. |
+| 6 | **Slot check** (Fn+F9 PAIR CHK, or a short power-button press while connected) | USB: flash green *solid 2200 ms*. Bluetooth slot N: flash blue *N blinks, P = 500* (250/250) | — | [S]; [M] "接続中スロット確認" |
+| 7 | **Battery check** (Fn+F10 BATT CHK) | Flash *solid 1000 ms*: green if level ≥ 30 %, yellow if 10–29 %, red if < 10 % | 1 s | [S]; [M] same thresholds. **ikarosu-rc1 uses other thresholds: section 5.1** |
+| 8 | **Eco level** (Fn+F11 ECO, cycles Lv1→Lv2→Lv3→Lv4→Lv1) | Flash green *N blinks, P = 500*, N = new level (1–4) | — | [S]. The manual says "緑点灯（その後消灯）, OFF は赤点灯" [M]; A0.12's key never reaches OFF, and no red eco pattern was found. See open question 3. |
 | 9 | **Keymap** (Fn+F1…F4 MAP1–4, or the keymap-cycle function) | Flash cyan *N blinks, P = 500* | — | [S]; [M] "水色点灯" |
 | 10 | **APC setting** (Fn+Q/W/E/R APC1–4, and APC next/previous functions) | Flash purple *N blinks, P = 500* | — | [S]; [M] "紫色点灯" |
 | 11 | **Save settings** (Fn+SAVE) | Flash white *fade, T = 1000* | 1 s | [S]; [M] "白点灯" |
 | 12 | **Simple mode chord** (Fn+S+M held) | While held: purple (the chord will enable simple mode) or yellow (will disable), refreshed as a 120 ms solid flash every 100 ms, so it looks solid. After 3 s held: white *solid 1000 ms*, mode toggled and saved | Release or 3 s | [S]; [M] (page 7) |
 | 13 | **Power-off** (button held, unplugging while on USB, PAIR DEL on battery, eco timeout) | All layers cleared, then flash yellow *fade, T = 1500* | Off after 1.5 s | [S]; [M] "電源オフ: 黄点灯（その後消灯）". The first power-off after a reset is silent (no fade), whatever triggers it: A0.12 boots on battery straight into "off" through this path (power.md 5.1). After a USB boot, the first user power-off is therefore also silent [S] (open question 7). |
-| 14 | **Charging** (USB power present, charger on) | Base orange *solid* | Full, charging stopped, or USB removed | [S]; [M] "充電中: 橙色に点灯". Suppressed when eco is Lv4-custom with its LED flag off [S]. |
-| 15 | **Low-battery alert** (level ≤ 10 %, not charging, powered on) | Every 10 s: flash red *2 blinks, P = 500* (250/250 twice) | While the condition holds | [S]; the manual says "赤点滅（10秒に1回）" [M]; a reviewer saw a double red blink at 10 % (public source, matches A0.12) |
+| 14 | **Charging** (USB power present, charger on) | Base orange *solid* | Full, charging stopped, or USB removed | [S]; [M] "充電中: 橙色に点灯". Suppressed when eco is Lv4-custom with its LED flag off [S]. **Never shown by ikarosu-rc1** (section 1.1). |
+| 15 | **Low-battery alert** (level ≤ 10 %, not charging, powered on) | Every 10 s: flash red *2 blinks, P = 500* (250/250 twice) | While the condition holds | [S]; the manual says "赤点滅（10秒に1回）" [M]; a reviewer saw a double red blink at 10 % (public source, matches A0.12). **Never shown by ikarosu-rc1** (section 1.1). |
 | 16 | **Host-set colour** (vendor command `A1`) | Channel mask bit 0 = blue, bit 1 = green, bit 2 = red, with a level and a duration | Duration | [E] (mask 1 → PB2, 2 → PB10, 4 → PB11). Byte layout belongs in the vendor-channel spec. |
 | 17 | One unidentified vendor command | Flash magenta *solid 1500 ms* | 1.5 s | [S] |
 
-Physical keys come from A0.12's default Fn layer [S]: 1–4 = slots, 5 = USB,
-P = PAIR RUN, Esc = PAIR ESC, Delete = PAIR DEL, F1–F4 = MAP1–4, Q/W/E/R = APC1–4, F7/F8/F9 = mute/vol−/vol+,
-F10 = PAIR CHK, F11 = BATT CHK, F12 = ECO, and SAVE on one more Fn-layer position (keys spec).
+Physical keys come from A0.12's default Fn layer ([keys.md](keys.md) 4 and 5, read from our unit's ROM defaults)
+[S][D]: 1–4 = slots, 5 = USB, P = PAIR RUN, Esc = PAIR ESC, Delete = PAIR DEL, F1–F4 = MAP1–4, Q/W/E/R = APC1–4,
+F6/F7/F8 = mute/vol−/vol+, **F9 = PAIR CHK, F10 = BATT CHK, F11 = ECO, F12 = SAVE**. (Corrected 2026-12-20: this
+paragraph said F10/F11/F12 for PAIR CHK/BATT CHK/ECO; the codes `10A2` `10B3` `10B0` `1001` sit at F9-F12 in the
+ROM defaults, and a review also gives Fn+F10 = battery, Fn+F11 = eco.)
 
 Nothing is shown for caps lock or other host LEDs (the RC1 has no caps-lock indicator).
 
@@ -145,6 +166,83 @@ report an event (waiting for the host, updater hand-off, and the rows above once
 and it is set again when that pattern ends; it is not shown during USB suspend. Cyan is free on ikarosu-rc1 because
 A0.12's only cyan pattern (row 9, Topre keymaps MAP1-4) is never implemented. Not a heartbeat: it reports a
 non-default state that changes what the keys type. Details and reasons: [ansi.md](ansi.md) 8.
+
+### 5.1 ikarosu-rc1: battery check (feature 5, first slice)
+
+**Decision (2026-12-20, the user's call).**
+
+| Item | ikarosu-rc1 |
+|---|---|
+| Key | **Fn + F10** (key index 120): the position of A0.12's BATT CHK. Today our default keymap has `0000` (no key) there; it becomes the custom keycode **`7E0A` "Battery"** ([keys.md](keys.md) 4, [vial.md](vial.md) 7.3 and 8.3). Any key the user maps to `7E0A` in Vial does the same. |
+| Level | Read from the fuel gauge at the press ([power.md](power.md) 4.5): a whole percent 1-100. |
+| Pattern | Flash layer, *solid*, **1000 ms** (A0.12's duration, row 7). |
+| Colour | **green** (0,255,0) if level ≥ 70 %; **yellow** (255,255,0) if 30 % ≤ level < 70 %; **red** (255,0,0) if level < 30 %. |
+| No level (gauge reset, not ready, absent or an I2C error) | **Nothing**: no flash, the LED stays as it is ([power.md](power.md) 4.5, "Errors"). |
+| Release, holding the key | Release does nothing. Holding gives one flash (one press). |
+
+**Deliberate difference from A0.12 [D]: thresholds 70 % / 30 % instead of 30 % / 10 %.** The user prefers three
+even, readable bands. With A0.12's thresholds green covers 30-100 %, so green says little, and red only appears
+when the cell is almost empty. Only the battery check uses these thresholds; ikarosu-rc1 has no other battery
+pattern.
+
+The colours are plain on/off channels (green = G, yellow = R + G, red = R), so they need no PWM. Green is free on
+ikarosu-rc1: its "waiting for the host" is magenta, not A0.12's green (row 4).
+
+Not part of this slice: blink counts, gradients, a CLI or vendor command for the level, and any automatic battery
+LED (section 1.1).
+
+**Priority** (highest first) among the patterns ikarosu-rc1 shows:
+
+1. Updater hand-off, solid white: a battery flash running at the hand-off is dropped; a press during the hand-off
+   shows nothing.
+2. **Battery check** (this section): shown over everything below for its 1000 ms.
+3. Waiting for the host, magenta blink: covered during the flash and continues on its own clock afterwards (its
+   phase is not reset).
+4. ANSI mode, cyan blink: covered during the flash and set again when the flash ends, starting from its "on" phase
+   (section 5, the ANSI addition).
+5. Off.
+
+While USB is suspended the LED stays off (USB suspend current): a press shows nothing, and a flash running when
+the suspend starts ends at once. On battery the firmware does not run keys yet ([power.md](power.md) 4.5), so the
+key cannot be pressed there.
+
+**Repeated presses**: every press reads the gauge again. If it gives a level, the flash restarts with that level's
+colour for a full 1000 ms from the read. If it gives no level, the running flash (if any) continues unchanged.
+
+**With ANSI mode on**: pressing Fn leaves ANSI mode first ([ansi.md](ansi.md) 6), so Fn + F10 normally ends the
+mode (cyan stops at once) and then flashes the level; the LED is off afterwards. The one exception is the Fn key
+used to enter the mode, still held: F10 is transparent on layer 3, so it resolves to `7E0A` on layer 1 while the
+mode stays on. The flash then covers the cyan blink, and the blink restarts from "on" when the flash ends. `7E0A`
+is not an exit code and does not change the mode.
+
+### 5.2 Patterns against the LED rule
+
+Every pattern ikarosu-rc1 shows today or that a spec plans, checked against section 1.1 (2026-12-20). Nothing here
+changes behaviour; drop and unsure entries are open questions (section 8, 8-12).
+
+| Pattern | Where | Verdict | Reason |
+|---|---|---|---|
+| Waiting for the host: magenta, 250/250 ms (ours) | firmware 0.3.1 on | **Keep** | The keyboard does not work yet; the user may need to check the cable or the host. |
+| Updater hand-off: solid white (ours) | firmware | **Keep** | Special temporary state; the user must not unplug. |
+| ANSI mode: cyan, 1 s/1 s (ours) | firmware 0.4.0 | **Keep** | The user's own example of a special temporary state. |
+| Battery check (5.1) | this slice | **Keep** | An answer to the user's request (user decision). |
+| Row 1, pairing mode (blue breathing) | Bluetooth, planned | **Keep** | Temporary state; the user acts on the host. |
+| Row 2, waiting to pair on slot N | Bluetooth, planned | **Keep** | Temporary state; the user acts on the host. |
+| Row 3, connecting to a bonded slot | Bluetooth, planned | **Keep** | Temporary state in which the keyboard does not work yet, like waiting for the host. |
+| Row 4, waiting for USB (green solid) | replaced | **Keep**, as magenta | ikarosu-rc1 shows its own waiting-for-the-host pattern instead. |
+| Row 5, connected (1.2 s blue or green) | Bluetooth, planned | **Drop** | Nothing to do: the keys working is the confirmation. Open question 8. |
+| Row 6, slot check | Bluetooth, planned | **Keep** | An answer to the user's request. |
+| Row 7, battery check | this slice | **Keep**, new thresholds | Section 5.1. |
+| Row 8, eco level | eco, planned | **Keep** | An answer to a setting change the user just made; the only feedback it has. |
+| Row 9, Topre keymap (cyan) | never | **Drop** | Vial's layers replace Topre's maps (keys.md 5); cyan now means ANSI mode. |
+| Row 10, APC setting (purple) | APC, planned | **Keep** | An answer to a setting change the user just made. |
+| Row 11, save (white fade) | never | **Drop** | No SAVE key: Vial saves by itself (keys.md 5). |
+| Row 12, simple-mode chord | not planned | **Unsure** | Simple mode itself is not planned. Open question 9. |
+| Row 13, power-off (yellow fade) | power, planned | **Unsure** | Answers a held power button, but an eco timeout or unplug power-off is automatic with nothing to do. Open question 10. |
+| Row 14, charging (orange) | never | **Drop** | User decision (section 1.1). |
+| Row 15, low-battery alert | never | **Drop** | User decision (section 1.1). |
+| Row 16, host-set colour (vendor `A1`) | refused today | **Unsure** | Shown only when a host app asks; vendor-protocol.md lists it as optional. Open question 11. |
+| Row 17, magenta 1.5 s (unidentified vendor command) | never | **Drop** | Unidentified, and magenta is our waiting-for-the-host colour. Open question 12. |
 
 ## 6. Timing summary
 
@@ -178,6 +276,22 @@ Run the animation engine with a 1 ms tick from t = 0 (pattern or flash set at t 
 | 2 red blinks, P=500 | red 1–249, off 250–499, red 500–749, off 750–999, layer ends |
 | Battery 30 %, 29 %, 10 %, 9 % → battery check | green, yellow, yellow, red |
 
+ikarosu-rc1 battery check (section 5.1; levels from [power.md](power.md) 11), press at t = 0 with the read done in
+the same tick:
+
+| Set-up | Expected |
+|---|---|
+| Level 100 %, 70 % | green (0,255,0) for 1000 ms, then off |
+| Level 69 %, 30 % | yellow (255,255,0) for 1000 ms, then off |
+| Level 29 %, 1 % | red (255,0,0) for 1000 ms, then off |
+| No level (POR, DNR, NACK, timeout) | LED unchanged (off stays off; a running flash or blink continues) |
+| Level 50 %, then a second press at t = 600 giving 80 % | yellow until t = 600, green t = 600-1599, off from t = 1600 |
+| ANSI mode on (cyan "on"), press with the entry Fn still held, level 20 % | red for 1000 ms, then cyan restarting from "on" (1000 ms on, 1000 ms off); mode still on |
+| ANSI mode on, press Fn then F10, level 20 % | cyan off at the Fn press (mode left), red for 1000 ms, then off |
+| Waiting for the host (magenta), level 80 % | green for 1000 ms, then magenta on its own clock |
+| Hand-off pending (white), any level | white; no flash |
+| USB suspended, any level | off; no flash |
+
 ## 8. Open questions
 
 1. **PC8 and PB1** — what they power. If PC8 is the LED supply, can it stay high? [G]
@@ -189,3 +303,13 @@ Run the animation engine with a 1 ms tick from t = 0 (pattern or flash set at t 
 6. "Connected" flash duration (1.2 s) vs the manual's "その後消灯" – fine to keep 1.2 s. [S]
 7. Silent first power-off after a USB boot (row 13): a side effect of the boot path, so probably a bug. ikarosu-rc1
    should show the fade for every user-visible power-off and skip it only for the boot-time "start off". [S][G]
+8. **Drop row 5 (connected flash)?** Section 5.2 says drop: nothing to do once connected. Affects Bluetooth and
+   USB connection feedback only. [D pending]
+9. **Row 12 (simple-mode chord)**: drop with simple mode, or keep as an answer to the chord if simple mode is ever
+   planned? [D pending]
+10. **Row 13 (power-off fade)**: keep only for a held power button (the user asked), drop for automatic
+    power-offs (eco timeout, unplug), or keep for all? [D pending]
+11. **Row 16 (host-set colour `A1`)**: refused today; implement it when a host app needs it, or drop? [D pending]
+12. **Row 17 (magenta 1.5 s, unidentified vendor command)**: drop (proposed). [D pending]
+13. **Battery key position**: the battery check is specified on **Fn + F10**, where A0.12 has BATT CHK. Fn + F11
+    is A0.12's ECO. If Fn + F11 was meant, it is one keymap entry. [D pending]

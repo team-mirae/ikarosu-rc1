@@ -140,7 +140,7 @@ The page holds two 1024-byte slots: slot A at `0x08031800`, slot B at `0x08031C0
 | `010` | 656 | keymap: 4 layers × 82 keys × 16-bit Vial keycode, little-endian. Keys in ascending key index order (the 82 indices of [keys.md](keys.md) 4) |
 | `2A0` | 64 | macro buffer, verbatim |
 | `2E0` | 80 | 8 combos × 10 bytes, verbatim |
-| `330` | 1 | keymap revision: `FF` = written before 0.4.0 (no ANSI layer), `01` = 0.4.0 defaults (section 7.3) |
+| `330` | 1 | keymap revision: `FF` = written before 0.4.0 (no ANSI layer), `01` = 0.4.0 defaults, `02` = with Battery `7E0A` (feature 5, first slice) (section 7.3) |
 | `331` | 203 | reserved, `FF` (future settings: ANSI default, NKRO switch) |
 | `3FC` | 4 | CRC-32 (IEEE 802.3: reflected polynomial `0xEDB88320`, init `FFFFFFFF`, final xor `FFFFFFFF`) over bytes `000`-`3FB`, little-endian |
 
@@ -160,9 +160,17 @@ Upgrade at load (from 0.4.0): if the loaded slot's revision byte is `FF` (saved 
 2. if layer 1 index 56 is `0001` and no entry of any layer is `7E00`, layer 1 index 56 becomes `7E00`;
 3. the RAM revision becomes `01`.
 
-Nothing is written at load; the next save (after any change) stores the upgraded keymap with revision `01`. A slot
-with revision `01` is used as stored, so a user who clears layer 3 or removes `7E00` on purpose keeps that. Every save
-writes the current revision (`01`) and `FF` in the rest of the reserved area. Test vectors: ansi.md 11.3 V36-V38.
+Upgrade at load (from the battery slice, feature 5), after the step above, in RAM only: if the revision is `01`,
+
+1. if layer 1 index 120 (Fn + F10) is `0000` and no entry of any layer is `7E0A`, it becomes `7E0A`;
+2. the RAM revision becomes `02`.
+
+Nothing is written at load; the next save (after any change) stores the upgraded keymap with the current revision.
+A slot with the current revision is used as stored, so a user who clears layer 3 or removes `7E00` or `7E0A` on
+purpose keeps that. Every save writes the current revision (`01` in 0.4.0, `02` from the battery slice) and `FF` in
+the rest of the reserved area. Test vectors: ansi.md 11.3 V36-V38; for `02`: a slot with revision `01` and layer 1
+index 120 `0000` loads with `7E0A` there; with any other value there, or with `7E0A` elsewhere, index 120 is left as
+stored; a slot with `02` is used as stored; flash is never written at load.
 
 ### 7.4 Save
 
@@ -178,7 +186,7 @@ writes the current revision (`01`) and `FF` in the rest of the reserved area. Te
 
 ### 7.5 Reset
 
-`0A` restores defaults (revision `01`, with the ANSI layer and `7E00` at layer 1 index 56) and schedules a save like
+`0A` restores defaults (the current revision, with the ANSI layer and `7E00` at layer 1 index 56) and schedules a save like
 any change. It does not change ANSI mode's on/off state ([ansi.md](ansi.md) 9). Nothing ever erases the page on its own.
 
 ### 7.6 Why `0x08031800` is safe (evidence)
@@ -245,18 +253,19 @@ changes. Vial checks it by decompressing and parsing; nothing else.
 |---|---|---|---|
 | `7E00` | `ANSI mode` / `ANSI` | Enter ANSI compatibility mode (US-layout host); see ansi.md | feature 4 |
 | `7E01` | `USB` | Output to USB | item 5 (Bluetooth) |
-| `7E02`-`7E05` | `BT 1` … `BT 4` | Select or pair Bluetooth slot 1-4 | item 5 |
+| `7E02`-`7E05` | `BT 1` … `BT 4` | Select or pair Bluetooth slot 1-4 | item 5 (listed from the battery slice) |
 | `7E06` | `BT Pair` | Start pairing | item 5 |
 | `7E07` | `BT Pair cancel` | Cancel pairing | item 5 |
 | `7E08` | `BT Clear` | Delete all pairings | item 5 |
 | `7E09` | `BT Slot` | Show the current slot on the LED | item 5 |
-| `7E0A` | `Battery` | Show the battery level on the LED | item 5 |
+| `7E0A` | `Battery` | Show the battery level on the LED ([indicators.md](indicators.md) 5.1) | **feature 5, first slice** |
 | `7E0B` | `Eco` | Cycle eco mode | item 5 |
 | `7E0C`-`7E0F` | `APC 1` … `APC 4` | Switch actuation map | calibration/APC |
 
-Rows after `7E01` are provisional until their spec is written; the rule "append only" is not. The definition lists
-`7E00` and `7E01` (both are in the default keymap: Fn + right Shift, Fn + 5 and Fn + 0); later codes are appended
-when their feature lands. A listed code without a handler yet does nothing when pressed.
+Rows `7E00`-`7E0A` are fixed; later rows are provisional until their spec is written; the rule "append only" is
+not. Because `customKeycodes[i]` is `0x7E00 + i`, the definition lists `7E00`-`7E0A` from the battery slice: the
+Bluetooth codes `7E01`-`7E09` must be present so that "Battery" lands at index 10. Later codes are appended when
+their feature lands. A listed code without a handler yet (`7E01`-`7E09` until Bluetooth) does nothing when pressed.
 
 ### 8.4 Keyboard ID
 
