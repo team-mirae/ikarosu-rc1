@@ -65,3 +65,8 @@ Every install on a real RC1, newest last. One change per install; the user check
   Checked with a read-only log of USB and Bluetooth on the Mac: plugged in while typing over Bluetooth, it was back on
   Bluetooth 2 s later. User: from off, the power button and plugging in both switch it on right away. The user wants
   the button to switch on and off only (0.7.2). Fn + 5 and Fn + 0 both read back as `7E01` (USB) from the keyboard.
+- 2026-12-26: **firmware 0.7.2** (`ikarosu-rc1-0.7.2-c1hj.rfb`, A0.0D, 32,784 B: the power button only switches on and
+  off) installed with `ikarosu-rc1 flash` over 0.7.1. Came back as `C1HJ53 A0.0d`; the application CRC it reports in ROM
+  block 191 (`0x74CD`) is the file's. User: **the power button works.** A status monitor was left running on the Mac
+  during this install and polled the vendor channel; the install was not affected, but nothing else should talk to the
+  keyboard while `flash` runs.

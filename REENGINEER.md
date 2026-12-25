@@ -1,6 +1,8 @@
 # Clean-room plan for the RC1
 
-Status (2026-12-20): Phases 1–2 started. Same method as
+Status (2026-12-26): firmware 0.7.2 runs on our RC1 with features 1, 2, 4 and 5 (NKRO, Vial, ANSI mode, power and
+Bluetooth). Feature 6 is not started, and the specs still have to catch up with 0.5.0-0.7.2 (`firmware/QUESTIONS.md`,
+entries 51-85). Same method as
 [ikarosu's REENGINEER.md](https://github.com/team-mirae/ikarosu/blob/main/REENGINEER.md), with one difference:
 the protected source here is Topre's own A0.12 application (proprietary), as well as dmk.
 
@@ -28,12 +30,11 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
    1. NKRO.
    2. Vial without a definition file (the definition is embedded, as in ikarosu's main build).
    3. Support in [ikarosu.teammirae.com](https://ikarosu.teammirae.com), the remap app in the ikarosu repo.
-   4. US ANSI compatibility (ANSI mode on the JIS board). Spec complete for firmware 0.4.0
-      ([docs/spec/ansi.md](docs/spec/ansi.md), 2026-12-20); implementation not started.
+   4. US ANSI compatibility (ANSI mode on the JIS board; [docs/spec/ansi.md](docs/spec/ansi.md)). Done in 0.4.0.
    5. The rest: power and Bluetooth (no eco mode, see "Decided"). First slice: **battery level on request** (Fn + F10, one
-      solid colour for 1 s: green ≥ 70 %, yellow 30-69 %, red < 30 %; read-only gauge access). Spec complete
-      ([docs/spec/power.md](docs/spec/power.md) 4.5, [docs/spec/indicators.md](docs/spec/indicators.md) 5.1,
-      2026-12-20); implementation not started. Charging, power-off, sleep, eco and Bluetooth come later.
+      solid colour for 1 s: green ≥ 70 %, yellow 30-69 %, red < 30 %; read-only gauge access;
+      [docs/spec/power.md](docs/spec/power.md) 4.5, [docs/spec/indicators.md](docs/spec/indicators.md) 5.1), done in
+      0.5.0. Bluetooth: 0.6.0 and 0.6.1. Charging, battery operation and the power button: 0.7.0-0.7.2.
    6. [bada-tide](https://github.com/team-mirae/bada/blob/dev-latest/docs/bada-tide-v1.md) compatibility, low
       priority (added 2026-12-20). This is the keyboard side of bada-tide v1 on the vendor channel, as dmk's
       `HHKB_TIDE` does it on the Hybrid. An input method holds a RAM-only lease, receives the language keys as
@@ -53,13 +54,12 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
   Topre's firmware stored. It is switched off with the power button, on battery and with USB power.
 - **The power button only switches on and off** (2026-12-26, the user's call): a press switches on (green for 0.5 s,
   then a silent reconnect), a 2 s hold switches off, and a short press while on does nothing.
-
 - **The LED is off unless the user needs to act or the keyboard is in a special temporary state** (2026-12-20,
   the user's call), such as ANSI mode. Every LED pattern in future specs follows this rule
   (`docs/spec/indicators.md` 1.1, 5.2). Two decisions of the same day apply it: the keyboard shows its battery
   only when asked (no low-battery alert, no automatic battery LEDs), and there is no charging indicator (USB
   plugged in means charging). The charging LED is a separate matter from whether the firmware enables the
-  charger (`docs/spec/power.md` open question 12).
+  charger (`docs/spec/power.md` open question 12; answered on hardware 2026-12-26: it has to, and does from 0.7.0).
 
 - **Topre's updater stays** (2026-12-20). It is at `0x08000000` and is never written. Our application lives where
   A0.12's does and must always be able to hand off to the updater, so `openrealforce firmware-flash` can put A0.12
