@@ -37,3 +37,9 @@ Every install on a real RC1, newest last. One change per install; the user check
   installed with `ikarosu-rc1 flash` over 0.3.3. Came back as `C1HJ53 A0.07`. User: typing, the Fn layer and ANSI
   mode work, and a USB replug puts it back in normal mode. The individual exit keys and Shift sequences from the
   install checklist were not reported one by one.
+- 2026-12-26: **firmware 0.5.0** (`ikarosu-rc1-0.5.0-c1hj.rfb`, A0.08, 25,616 B: battery level on request, feature 5's
+  first slice) installed with `ikarosu-rc1 flash` over 0.4.0. Came back as `C1HJ53 A0.08`. User: **Fn + F10 lights
+  green** (70 % or more), so the gauge read works on hardware; everything else seems to work. The checklist items
+  (Vial remaps kept, a second press during the flash, Fn + F10 from ANSI mode) were not reported one by one. The
+  keyboard was still on 0.4.0 before this install; CONNECT showed 100 % on 2026-12-20. Green does not settle whether
+  the battery charges under ikarosu-rc1 (`power.md` open question 12): check the colour again over the coming days.
