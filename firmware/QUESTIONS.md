@@ -270,3 +270,10 @@ implemented yet. The user asked for charging and battery operation in one releas
 81. **Fan-out of a fault on battery.** The updater starts on battery and waits; the keyboard looks dead until plugged in.
 82. **Empty battery.** As A0.12, nothing powers off at a critical level; the cell's protection ends it.
 83. **Not measured:** current while typing, napping and off; whether PC11 low switches the module off.
+
+## New in 0.7.2
+
+84. **The power button does nothing but switch on and off** (user, 2026-12-26). power.md 5.2 gives a short press while on
+    the slot check or a reconnect: neither is done. Any key reconnects, and Fn + F9 shows the output.
+85. **Light at power-on** (user, 2026-12-26): green for 0.5 s, then the reconnect is silent. If no slot is bonded, the
+    "waiting to pair" blinks still show, because the user has to act. After plugging in, a reconnect still blinks blue.

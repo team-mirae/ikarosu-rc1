@@ -1,5 +1,5 @@
 /*
- * ikarosu-rc1 0.7.1, "power button" (firmware/README.md): a super-loop, no RTOS.
+ * ikarosu-rc1 0.7.2, "power button" (firmware/README.md): a super-loop, no RTOS.
  *
  * Start: on battery (PC6 high) the keyboard is off (platform/power.c, STOP2) until the power button is pressed; with
  * USB power, or after the button, the power-up rail sequence and 80 MHz in voltage range 1. Then the EC scan (one pass
@@ -198,8 +198,12 @@ int main(void)
     uint32_t off_t0 = 0;
     bool off_radio = false;   /* Bluetooth was in use when we were switched off with USB power */
     bool on_press = false;    /* this press switched us on: holding it on does not switch off again */
+    bool quiet_connect = s_battery; /* reconnecting because we were switched on: no blue blinks */
     led_ctl_t led;
     led_ctl_init(&led, LED_OFF, millis());
+    if (s_battery) {
+        led_ctl_power_on(&led, millis()); /* the button switched us on */
+    }
     s_activity = millis();
 
     for (;;) {
@@ -283,23 +287,16 @@ int main(void)
         /* ---- power button ---- */
         switch (button_update(board_button(), now)) {
         case BUTTON_PRESSED:
+            /* it switches on and off, nothing else: a short press while on does nothing */
             on_press = s_off;
             if (s_off) {
                 s_off = false;
+                s_activity = now;
+                led_ctl_power_on(&led, now);
                 if (off_radio) {
                     radio_reconnect(now);
+                    quiet_connect = true;
                 }
-            }
-            break;
-        case BUTTON_SHORT:
-            s_activity = now;
-            if (on_press) {
-                break;
-            }
-            if (radio_is_idle()) {
-                radio_reconnect(now);
-            } else {
-                led_ctl_slot(&led, radio_slot(), now);
             }
             break;
         case BUTTON_HELD_2S:
@@ -353,9 +350,15 @@ int main(void)
 
         /* indicators.md 5: nothing shown once configured, except ANSI mode's cyan blink (ansi.md 8) and the flashes.
          * Magenta only when a host is there: on a charger nothing is waiting for us. */
+        led_state_t blue = radio_led();
+        if (out_key || blue < LED_BT_CONNECT_1 || blue > LED_BT_CONNECT_4) {
+            quiet_connect = false; /* connected, idle, waiting to pair, or the user chose something */
+        } else if (quiet_connect) {
+            blue = LED_OFF;
+        }
         led_state_t want = s_off && !handoff_pending() ? LED_OFF
                            : radio_is_output()
-                               ? led_choose_radio(handoff_pending(), radio_led(), keys_ansi())
+                               ? led_choose_radio(handoff_pending(), blue, keys_ansi())
                                : led_choose(handoff_pending(), link == USB_LINK_NOT_CONFIGURED && usb_app_host_seen(),
                                             link == USB_LINK_SUSPENDED, keys_ansi());
         uint8_t rgb = led_ctl_update(&led, want, keys_ansi_entries(), now);

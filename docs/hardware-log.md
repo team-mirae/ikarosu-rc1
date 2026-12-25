@@ -59,3 +59,9 @@ Every install on a real RC1, newest last. One change per install; the user check
   charging and the temperature limits have not been seen on hardware yet. Topre's stored eco setting on this unit: off.
   User: **everything seems to work on battery.** The steps of the checklist (unplug while typing, first key after a
   pause, power button off and on, reconnect after plugging in) were not reported one by one.
+- 2026-12-26: **firmware 0.7.1** (`ikarosu-rc1-0.7.1-c1hj.rfb`, A0.0C, 32,720 B: power button with USB power, no eco mode)
+  installed with `ikarosu-rc1 flash` over 0.7.0. Came back as `C1HJ53 A0.0c`; charging at +119.1 mA, 90 %, 23 °C. The
+  last Bluetooth slot survived the install (RTC backup register).
+  Checked with a read-only log of USB and Bluetooth on the Mac: plugged in while typing over Bluetooth, it was back on
+  Bluetooth 2 s later. User: from off, the power button and plugging in both switch it on right away. The user wants
+  the button to switch on and off only (0.7.2). Fn + 5 and Fn + 0 both read back as `7E01` (USB) from the keyboard.

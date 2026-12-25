@@ -710,6 +710,8 @@ static void test_led(void)
     CHECK(ok, "slot check, slot 2: two blue blinks of 250/250");
     led_ctl_slot(&c, 4, 2000);
     CHECK(led_ctl_update(&c, LED_OFF, 0, 4199) == LED_G && led_ctl_update(&c, LED_OFF, 0, 4200) == 0, "USB: 2200 ms");
+    led_ctl_power_on(&c, 4500);
+    CHECK(led_ctl_update(&c, LED_OFF, 0, 4999) == LED_G && led_ctl_update(&c, LED_OFF, 0, 5000) == 0, "power on: 500 ms");
     led_ctl_slot(&c, 0xFF, 5000);
     CHECK(led_ctl_update(&c, LED_OFF, 0, 5001) == 0 && !led_ctl_active(&c), "not connected: nothing");
     led_ctl_flash(&c, LED_G, 6000);

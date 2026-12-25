@@ -51,6 +51,8 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
 
 - **No eco mode** (2026-12-26, the user's call). The keyboard never switches itself off for being idle, whatever setting
   Topre's firmware stored. It is switched off with the power button, on battery and with USB power.
+- **The power button only switches on and off** (2026-12-26, the user's call): a press switches on (green for 0.5 s,
+  then a silent reconnect), a 2 s hold switches off, and a short press while on does nothing.
 
 - **The LED is off unless the user needs to act or the keyboard is in a special temporary state** (2026-12-20,
   the user's call), such as ANSI mode. Every LED pattern in future specs follows this rule

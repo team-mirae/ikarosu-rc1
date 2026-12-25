@@ -6,7 +6,6 @@
 #include "button.h"
 
 #define DEBOUNCE_MS 50u
-#define SHORT_MS    1000u
 #define HOLD_MS     2000u
 #define LONG_MS     10000u
 
@@ -39,11 +38,7 @@ button_event_t button_update(bool down, uint32_t now)
                 return BUTTON_PRESSED;
             }
         } else {
-            bool was_armed = s_armed;
             s_armed = true;
-            if (was_armed && (uint32_t)(s_raw_t0 - s_down_t0) < SHORT_MS) {
-                return BUTTON_SHORT;
-            }
         }
     }
     if (s_down && s_armed) {

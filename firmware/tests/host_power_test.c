@@ -199,15 +199,15 @@ static void test_button(void)
     CHECK(hold(true, 15000) == BUTTON_NONE && button_busy(), "down since the start: does not count");
     CHECK(hold(false, 100) == BUTTON_NONE && !button_busy(), "its release neither");
     CHECK(hold(true, 49) == BUTTON_NONE && hold(true, 2) == BUTTON_PRESSED && hold(true, 200) == BUTTON_NONE &&
-              hold(false, 100) == BUTTON_SHORT,
-          "pressed after 50 ms, short at the release");
+              hold(false, 100) == BUTTON_NONE,
+          "pressed after 50 ms, nothing at the release");
     CHECK(hold(true, 40) == BUTTON_NONE && hold(false, 200) == BUTTON_NONE, "40 ms: bounce");
-    CHECK(hold(true, 1200) == BUTTON_PRESSED && hold(false, 100) == BUTTON_NONE, "1.2 s: neither short nor held");
+    CHECK(hold(true, 1200) == BUTTON_PRESSED && hold(false, 100) == BUTTON_NONE, "1.2 s: not held");
     CHECK(hold(true, 1999) == BUTTON_PRESSED && hold(true, 2) == BUTTON_HELD_2S && hold(true, 7990) == BUTTON_NONE &&
               hold(true, 20) == BUTTON_HELD_10S && hold(true, 20000) == BUTTON_NONE &&
               hold(false, 100) == BUTTON_NONE,
           "held: 2 s, 10 s, each once");
-    CHECK(hold(true, 100) == BUTTON_PRESSED && hold(false, 100) == BUTTON_SHORT, "and again");
+    CHECK(hold(true, 100) == BUTTON_PRESSED && hold(false, 100) == BUTTON_NONE, "and again");
 }
 
 int main(void)
