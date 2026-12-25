@@ -5,7 +5,8 @@
    - tests/host_core_test.c: vendor channel replies, journal and boot-record format, CRC, LED patterns;
    - tests/host_keys_test.c: the scan sequence against a register model (tests/scan_io.h), calibration, keys and
      the Fn layer, report bytes and the report pipeline, a replayed fast-typing sequence.
-   - tests/host_ansi_test.c, host_vial_test.c, host_battery_test.c: ANSI mode, Vial, the battery check.
+   - tests/host_ansi_test.c, host_vial_test.c, host_battery_test.c, host_radio_test.c: ANSI mode, Vial, the
+     battery check, Bluetooth.
 2. The .rfb packer (tools/pack_rfb.py) against updater-handoff.md's vectors.
 3. If a build exists (firmware/build/), checks on it: vector table, identity string, sizes, the packed .rfb.
 
@@ -43,6 +44,8 @@ C_TESTS = {
                         "usb/usb_descriptors.c"), ("RC1_NKRO=1", "RC1_VIAL=1")),
     "host_battery_test": (("core/gauge.c", "core/led.c", "core/keymap.c", "core/keys.c", "core/ansi.c",
                            "core/matrix.c"), ()),
+    "host_radio_test": (("core/bt_radio.c", "core/report.c", "core/led.c", "core/keymap.c", "core/keys.c",
+                         "core/ansi.c", "core/matrix.c"), ()),
 }
 
 
@@ -59,7 +62,7 @@ def host_c_tests():
                 print(gen.stdout, gen.stderr)
                 check(False, f"{name}: vial definition generation failed")
                 continue
-            # tests/ first: its scan_io.h and gauge_io.h stand in for platform/'s (register models)
+            # tests/ first: its scan_io.h, gauge_io.h and bt_io.h stand in for platform/'s (register models)
             cmd = [cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + HERE,
                    *("-I" + os.path.join(FW, d) for d in ("core", "vial", "usb")), "-I" + tmp,
                    *("-D" + d for d in defines), *srcs, "-o", exe]

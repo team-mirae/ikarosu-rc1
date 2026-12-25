@@ -26,6 +26,16 @@ static kb_state_t s_latest_kb;
 static uint32_t s_latest_cons;
 static bool s_nonzero[2]; /* the last keyboard report sent on interface 0 / interface 1 was not all-zero */
 static unsigned s_dropped;
+static const kb_state_t ZERO;
+
+/* The radio's own FIFO (bluetooth.md 5.5). */
+static entry_t s_rq[REPORT_DEPTH];
+static uint8_t s_rhead, s_rcount;
+static bool s_radio, s_radio_link;
+
+/* What USB may see: nothing held while Bluetooth is the output. */
+static const kb_state_t *usb_kb(void) { return s_radio ? &ZERO : &s_latest_kb; }
+static uint32_t usb_cons(void) { return s_radio ? 0u : s_latest_cons; }
 
 static uint8_t kb_itf(void)
 {
@@ -42,6 +52,8 @@ void report_init(bool nkro)
     s_latest_cons = 0;
     s_nonzero[0] = s_nonzero[1] = false;
     s_dropped = 0;
+    s_radio = s_radio_link = false;
+    s_rhead = s_rcount = 0;
 }
 
 static bool push(const entry_t *e)
@@ -56,13 +68,94 @@ static bool push(const entry_t *e)
     return true;
 }
 
+/* ---- radio FIFO ------------------------------------------------------------------------------------------- */
+
+static void radio_put(const entry_t *e)
+{
+    s_rq[(s_rhead + s_rcount) % REPORT_DEPTH] = *e;
+    s_rcount++;
+}
+
+static void radio_resync(void)
+{
+    entry_t kb = {.type = E_KB, .kb = s_latest_kb}, cons = {.type = E_CONS, .cons = s_latest_cons};
+    s_rhead = s_rcount = 0;
+    radio_put(&kb);
+    radio_put(&cons);
+}
+
+static void radio_push(const entry_t *e)
+{
+    if (!s_radio_link) {
+        return;
+    }
+    if (s_rcount == REPORT_DEPTH) {
+        s_dropped++;
+        radio_resync(); /* the newest state, which includes this entry */
+        return;
+    }
+    radio_put(e);
+}
+
+void report_radio_link(bool up)
+{
+    bool was = s_radio_link;
+    s_radio_link = up;
+    if (!up) {
+        s_rcount = 0;
+    } else if (!was) {
+        radio_resync();
+    }
+}
+
+void report_set_output(bool radio)
+{
+    if (radio == s_radio) {
+        return;
+    }
+    s_radio = radio;
+    s_rcount = 0;
+    if (s_link) {
+        report_resync(); /* to the radio: all released on USB; back: what is held now */
+    }
+}
+
+unsigned report_radio_peek(uint8_t buf[REPORT_RADIO_MAX])
+{
+    if (!s_radio || !s_radio_link || s_rcount == 0u) {
+        return 0;
+    }
+    const entry_t *e = &s_rq[s_rhead];
+    if (e->type == E_KB) {
+        buf[0] = 0xC0u;
+        report_format_boot(&e->kb, &buf[1]);
+        return 1u + REPORT_BOOT_LEN;
+    }
+    uint8_t c[REPORT_CONS_LEN];
+    report_format_consumer(e->cons, c);
+    buf[0] = 0xC1u;
+    memcpy(&buf[1], &c[1], 3); /* without the report ID */
+    buf[4] = buf[5] = 0u;
+    return 6u;
+}
+
+void report_radio_pop(void)
+{
+    if (s_rcount) {
+        s_rhead = (uint8_t)((s_rhead + 1u) % REPORT_DEPTH);
+        s_rcount--;
+    }
+}
+
 /* ---- producer: the key engine's hooks ------------------------------------------------------------------- */
 
 void keys_out_keyboard(const kb_state_t *state)
 {
     s_latest_kb = *state;
-    if (s_link) {
-        entry_t e = {.type = E_KB, .kb = *state};
+    entry_t e = {.type = E_KB, .kb = *state};
+    if (s_radio) {
+        radio_push(&e);
+    } else if (s_link) {
         (void)push(&e);
     }
 }
@@ -70,8 +163,10 @@ void keys_out_keyboard(const kb_state_t *state)
 void keys_out_consumer(uint32_t bits)
 {
     s_latest_cons = bits;
-    if (s_link) {
-        entry_t e = {.type = E_CONS, .cons = bits};
+    entry_t e = {.type = E_CONS, .cons = bits};
+    if (s_radio) {
+        radio_push(&e);
+    } else if (s_link) {
         (void)push(&e);
     }
 }
@@ -92,10 +187,10 @@ void report_resync(void)
         (void)push(&e);
     }
     e.type = E_KB;
-    e.kb = s_latest_kb;
+    e.kb = *usb_kb();
     (void)push(&e);
     e.type = E_CONS;
-    e.cons = s_latest_cons;
+    e.cons = usb_cons();
     (void)push(&e);
 }
 
@@ -174,7 +269,6 @@ bool report_peek(uint8_t *itf, uint8_t buf[REPORT_MAX_LEN], uint16_t *len)
         return false;
     }
     const entry_t *e = &s_q[s_head];
-    static const kb_state_t ZERO;
     switch (e->type) {
     case E_CONS:
         *itf = REPORT_ITF_NKRO;
@@ -224,18 +318,17 @@ unsigned report_dropped(void) { return s_dropped; }
 
 uint16_t report_get(uint8_t itf, uint8_t report_id, uint8_t *buf, uint16_t max)
 {
-    static const kb_state_t ZERO;
     uint8_t tmp[REPORT_MAX_LEN];
     uint16_t n;
     /* The interface that does not carry keys in the current protocol reads all-zero, as it last sent. */
     if (itf == REPORT_ITF_KEYBOARD) {
-        report_format_boot(kb_itf() == REPORT_ITF_KEYBOARD ? &s_latest_kb : &ZERO, tmp);
+        report_format_boot(kb_itf() == REPORT_ITF_KEYBOARD ? usb_kb() : &ZERO, tmp);
         n = REPORT_BOOT_LEN;
     } else if (itf == REPORT_ITF_NKRO && report_id == 1u) {
-        report_format_nkro(kb_itf() == REPORT_ITF_NKRO ? &s_latest_kb : &ZERO, tmp);
+        report_format_nkro(kb_itf() == REPORT_ITF_NKRO ? usb_kb() : &ZERO, tmp);
         n = REPORT_NKRO_LEN;
     } else if (itf == REPORT_ITF_NKRO && report_id == 2u) {
-        report_format_consumer(s_latest_cons, tmp);
+        report_format_consumer(usb_cons(), tmp);
         n = REPORT_CONS_LEN;
     } else {
         return 0;

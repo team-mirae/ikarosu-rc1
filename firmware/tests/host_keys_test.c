@@ -645,11 +645,11 @@ static void test_keys(void)
     keys_init();
     keys_edge(fn, true);
     keys_edge(one, true);
-    CHECK(held_count() == 0 && keys_consumer() == 0 && keys_resolve(one) == VIA_NO, "Fn + 1: nothing");
+    CHECK(held_count() == 0 && keys_consumer() == 0 && keys_resolve(one) == 0x7E02, "Fn + 1: 7E02, nothing sent");
     keys_edge(one, false);
     keys_edge(fn, false);
 
-    /* keys.md 4.0: Fn+5 and Fn+0 are 7E01 USB, which sends nothing until Bluetooth exists. */
+    /* keys.md 4.0: Fn+5 and Fn+0 are 7E01 USB, which sends nothing. */
     uint8_t five = K(CH_A(0), 1), zero = K(CH_B(2), 1);
     keys_init();
     keys_edge(fn, true);

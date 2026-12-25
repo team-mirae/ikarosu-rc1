@@ -196,3 +196,38 @@ in 0.3.3.
 55. **Hardware checks after install** (not done here, nothing was sent to a keyboard): Fn + F10 gives one colour for
     1 s; whether the stored keymap got the key (a 0.4.0 slot is upgraded in RAM); that the level matches what A0.12
     or CONNECT showed; and, over days on USB, whether the level falls (power.md open question 12).
+
+## New in 0.6.0
+
+bluetooth.md describes A0.12; it has no ikarosu-rc1 section yet. This image is a first slice, on USB power only, and
+made these choices:
+
+56. **Scope.** No battery operation (power.md 5, 6, 8), so unplugging still turns the keyboard off. *Chosen:* running
+    on battery waits until charging is settled (power.md open question 12).
+57. **Off until asked for, always starts on USB.** A0.12 starts the module at every power-up and resumes the last
+    output from its small journal (7.4, 7.5). *Chosen:* the module starts with the first Bluetooth key, the last output
+    is kept in RAM only (for "cancel"), and Topre's journal is not written.
+58. **READY timeout** (open question 9). *Chosen:* 1000 ms instead of the suggested 10 ms: the wait does not block the
+    main loop, so there is no need to be strict before the real module has been seen. Then the module is switched off
+    (PC11 low) and the output is USB. READY not rising within 1000 ms of a bring-up try fails that try.
+59. **Gap** (5.2). *Chosen:* at least 100 us after every CS assertion, writes included; CS leads the first clock by 10 us
+    and follows the last by 5 us (the nRF52832's SPI slave needs up to 7.1 us).
+60. **Bonded reply other than 0 or 1** (open question 10). *Chosen:* only 0 starts pairing; anything else connects, so an
+    odd reply never replaces a pairing.
+61. **Events of the link being left.** *Chosen:* "connected" counts only once our own `B1`/`B2` has gone out.
+62. **Timeouts on USB power** (power.md 7.2, 7.3). *Chosen:* 180 s in pairing mode, 60 s while waiting on a slot or
+    connecting, then `B4 01` and USB. The 60 s run from the choice (or the lost link) and typing does not extend them.
+    After a host has slept for more than 60 s its slot must be chosen again.
+63. **Keys while not connected** go nowhere (neither host), as A0.12 sends them only to the active output.
+64. **LED.** Row 1's breathing is a plain slow blink, 1.5 s on / 1.5 s off (no PWM yet). No "connected" flash (5.2, open
+    question 8). With Bluetooth as the output the patterns are shown even if a USB host has suspended the bus.
+65. **Battery level** (5.6). power.md 4.5 reads the gauge only on a key press. *Chosen:* one more read at every new link,
+    and `C3` again when the battery key shows another level; no 7 s rotation.
+66. **Device name** (6.1). *Chosen:* the first of the five names in Topre's settings (bank `0x0020`), read-only; blank or
+    not ASCII: `REALFORCE`.
+67. **Keymap revision 03.** vial.md 7.3 defines the upgrade up to `02`. *Chosen:* the same rule for `7E02`-`7E09` at
+    keys.md 5's positions, each key on its own. vial.md 10's vector "layer 1, index 1 = no key" is now `7E 02`.
+68. **Safety net.** *Chosen:* the 20 s without a USB host count only while USB is the output.
+69. **Resets.** Before the unplug reset and VIA `0B` the module gets `B4 01` (20 ms at most), and a hand-off to the
+    updater first goes back to USB. Whether PC11 low switches the module off is open question 2.
+70. **Vendor `C3` 158 and 160** (active and last slot) still answer 0.

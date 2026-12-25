@@ -15,6 +15,7 @@
 
 #include "tusb.h"
 
+#include "bt_radio.h"
 #include "calib.h"
 #include "cpu.h"
 #include "hid_class.h"
@@ -302,6 +303,7 @@ void usb_app_task(void)
         (void)vstore_save((const uint8_t *)(uintptr_t)VIAL_STORE_PAGE);
     }
     if (s_vial_reset && (uint32_t)(now - s_vial_reset_at) >= VIAL_RESET_DELAY_MS) {
+        radio_shutdown();        /* do not leave the Bluetooth module connected to a host */
         usb_app_vial_save_now(); /* an edit made just before 0B is kept */
         cpu_system_reset();      /* vial.md 4: a plain MCU reset, not the updater hand-off */
     }

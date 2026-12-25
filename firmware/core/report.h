@@ -8,6 +8,9 @@
  *   - interface 1, report ID 1, 31 bytes, when interface 0 is in report protocol and NKRO is on.
  * Consumer reports: interface 1, report ID 2, 4 bytes, in both protocols.
  *
+ * With Bluetooth as the output (0.6.0, bluetooth.md 5.5) the same snapshots go to a second FIFO for the radio, as the
+ * 8-byte boot report and the consumer bitmap, and USB sees every key released.
+ *
  * SPDX-License-Identifier: MIT
  */
 #ifndef RC1_REPORT_H
@@ -42,6 +45,15 @@ bool report_peek(uint8_t *itf, uint8_t buf[REPORT_MAX_LEN], uint16_t *len);
 void report_pop(void); /* the head was sent */
 unsigned report_queued(void);
 unsigned report_dropped(void); /* entries dropped because the queue was full (each forces a resync) */
+
+/* Where the keys go. A change releases everything on the output that loses them. */
+void report_set_output(bool radio);
+/* The Bluetooth link: going up sends the current state first; while down nothing is queued. */
+void report_radio_link(bool up);
+#define REPORT_RADIO_MAX 9u
+/* Next radio frame, command byte first (C0 + 8 or C1 + 5 bytes); its length, 0 = nothing. */
+unsigned report_radio_peek(uint8_t buf[REPORT_RADIO_MAX]);
+void report_radio_pop(void);
 
 /* Formats, from a snapshot. */
 void report_format_boot(const kb_state_t *s, uint8_t out[REPORT_BOOT_LEN]);

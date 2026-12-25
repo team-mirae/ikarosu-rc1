@@ -2,8 +2,8 @@
  * RC1 board pins (platform.md "Pin map", indicators.md 2, power.md 2). The bring-up image puts every pin A0.12
  * configures into the state A0.12 gives it at boot (outputs push-pull, no pull, low speed, starting low; PA15 high)
  * and then drives only the status LED, its two enables, and the power-rail sequence; board_gauge_bus() adds I2C2 for
- * the battery gauge (0.5.0). It never enables charging (PC7/PC9 stay low), the Bluetooth module (PC10/PC11 stay
- * low), SPI1 or EXTI. PA13/PA14 (SWD) are not touched.
+ * the battery gauge (0.5.0), and platform/bt.c runs SPI1, PC10 and PC11 once a Bluetooth key was pressed (0.6.0).
+ * It never enables charging (PC7/PC9 stay low) or EXTI. PA13/PA14 (SWD) are not touched.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -111,6 +111,15 @@ void board_gauge_bus(void)
         GPIO_OSPEEDR(GPIOB_BASE) |= 3u << (2u * pin);
         GPIO_AFRH(GPIOB_BASE) = (GPIO_AFRH(GPIOB_BASE) & ~(0xFu << (4u * (pin - 8u)))) | (4u << (4u * (pin - 8u)));
         GPIO_MODER(GPIOB_BASE) = (GPIO_MODER(GPIOB_BASE) & ~(3u << (2u * pin))) | (MODE_AF << (2u * pin));
+    }
+}
+
+void board_bt_spi_pins(void)
+{
+    for (unsigned pin = 3; pin <= 5; pin++) { /* PB3 SCK, PB4 MISO, PB5 MOSI: AF5, push-pull, no pull, very high speed */
+        GPIO_AFRL(GPIOB_BASE) = (GPIO_AFRL(GPIOB_BASE) & ~(0xFu << (4u * pin))) | (5u << (4u * pin));
+        pin_mode(GPIOB_BASE, pin, MODE_AF);
+        GPIO_OSPEEDR(GPIOB_BASE) |= 3u << (2u * pin);
     }
 }
 

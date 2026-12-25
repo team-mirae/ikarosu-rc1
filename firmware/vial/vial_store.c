@@ -127,6 +127,10 @@ int vstore_load(const uint8_t *page)
     }
     if (revision == 0x01u) {
         keymap_upgrade_from_0_4();
+        revision = 0x02u;
+    }
+    if (revision == 0x02u) {
+        keymap_upgrade_from_0_5();
     }
     return s_current;
 }

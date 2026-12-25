@@ -135,8 +135,8 @@ static void test_vectors(void)
           "04 index 109 (Esc)");
     CHECK(req(0, 4, 0x04, 0x01, 0x07, 0x04) && starts((const uint8_t[]){0x04, 0x01, 0x07, 0x04, 0x00, 0xA8}, 6),
           "04 layer 1 index 116 (F6) = Mute");
-    CHECK(req(0, 4, 0x04, 0x01, 0x00, 0x01) && starts((const uint8_t[]){0x04, 0x01, 0x00, 0x01, 0x00, 0x00}, 6),
-          "04 layer 1 index 1 (Fn + 1) = no key");
+    CHECK(req(0, 4, 0x04, 0x01, 0x00, 0x01) && starts((const uint8_t[]){0x04, 0x01, 0x00, 0x01, 0x7E, 0x02}, 6),
+          "04 layer 1 index 1 (Fn + 1) = 7E02 BT 1");
     CHECK(req(0, 4, 0x04, 0x01, 0x00, 0x05) && starts((const uint8_t[]){0x04, 0x01, 0x00, 0x05, 0x7E, 0x01}, 6),
           "04 layer 1 index 5 (Fn + 5) = 7E01 USB");
     CHECK(req(0, 4, 0x04, 0x01, 0x00, 0x0A) && starts((const uint8_t[]){0x04, 0x01, 0x00, 0x0A, 0x7E, 0x01}, 6),
@@ -270,8 +270,8 @@ static void test_ansi(void)
     CHECK(req(1000, 1, 0x0A) && ansi_defaults() && keymap_code(0, 67) == keymap_default_code(0, 67),
           "V34: 0A restores the ANSI layer and 7E00");
     CHECK(vstore_pending() && vstore_due(1500), "V34: 0A schedules a save");
-    CHECK(vstore_save(s_page) && s_page[(unsigned)vstore_current() * VSTORE_SLOT_SIZE + VSTORE_OFF_REVISION] == 0x02,
-          "every save writes revision 02 at 0x330");
+    CHECK(vstore_save(s_page) && s_page[(unsigned)vstore_current() * VSTORE_SLOT_SIZE + VSTORE_OFF_REVISION] == 0x03,
+          "every save writes revision 03 at 0x330");
     CHECK(all(&s_page[(unsigned)vstore_current() * VSTORE_SLOT_SIZE + VSTORE_OFF_RESERVED],
               VSTORE_OFF_CRC - VSTORE_OFF_RESERVED, 0xFF),
           "and FF in the rest of the reserved area");
@@ -292,8 +292,8 @@ static void test_ansi(void)
           "V36: flash unchanged at load, nothing pending");
     req(2000, 6, 0x05, 0x00, 0x00, 0x0D, 0x00, 0x1B);
     CHECK(vstore_save(s_page) && vstore_current() == 1 &&
-              s_page[VSTORE_SLOT_SIZE + VSTORE_OFF_REVISION] == 0x02,
-          "V36: after the next edit the saved slot has 02 at 0x330 (01 in 0.4.0)");
+              s_page[VSTORE_SLOT_SIZE + VSTORE_OFF_REVISION] == 0x03,
+          "V36: after the next edit the saved slot has 03 at 0x330 (01 in 0.4.0)");
     (void)keymap_reset_defaults();
     layer3_all_trns();
     CHECK(vstore_load(s_page) == 1 && ansi_defaults() && keymap_code(0, 13) == 0x001B,
@@ -355,12 +355,33 @@ static void test_ansi(void)
     keymap_ram.code[1][120] = VIA_NO;
     put_slot_a(0x02);
     CHECK(vstore_load(s_page) == 0 && keymap_code(1, 120) == VIA_NO, "revision 02: used as stored");
+
+    /* the Bluetooth slice (0.6.0): 7E02-7E09 by the same rule, from revision 02, each key on its own */
+    static const uint8_t BT_KEYS[8] = {1, 2, 3, 4, 25, 109, 75, 119};
+    fresh();
+    for (unsigned i = 0; i < 8; i++) {
+        CHECK(keymap_code(1, BT_KEYS[i]) == 0x7E02 + i, "default: Fn + key %u = %04X", BT_KEYS[i], 0x7E02 + i);
+        keymap_ram.code[1][BT_KEYS[i]] = VIA_NO;
+    }
+    keymap_ram.code[1][2] = 0x003B;  /* rebound */
+    keymap_ram.code[2][30] = 0x7E04; /* BT 3 elsewhere */
+    put_slot_a(0x02);
+    CHECK(vstore_load(s_page) == 0 && keymap_code(1, 1) == 0x7E02 && keymap_code(1, 2) == 0x003B &&
+              keymap_code(1, 3) == VIA_NO && keymap_code(1, 4) == 0x7E05 && keymap_code(1, 119) == 0x7E09,
+          "revision 02: the empty keys get their codes, the user's stay");
+    fresh();
+    keymap_ram.code[1][1] = VIA_NO;
+    put_slot_a(0x03);
+    CHECK(vstore_load(s_page) == 0 && keymap_code(1, 1) == VIA_NO, "revision 03: used as stored");
     fresh();
     layer3_all_trns();
+    keymap_ram.code[1][1] = VIA_NO;
     keymap_ram.code[1][56] = VIA_TRNS;
     keymap_ram.code[1][120] = VIA_NO;
     put_slot_a(0xFF);
-    CHECK(vstore_load(s_page) == 0 && ansi_defaults() && keymap_code(1, 120) == 0x7E0A, "revision FF: both upgrades");
+    CHECK(vstore_load(s_page) == 0 && ansi_defaults() && keymap_code(1, 120) == 0x7E0A &&
+              keymap_code(1, 1) == 0x7E02,
+          "revision FF: every upgrade");
 
     /* the definition of 0.5.0 (vial.md 8.3-8.5) */
     CHECK(VIAL_DEFINITION_SIZE == 588u, "definition 588 bytes (%u)", (unsigned)VIAL_DEFINITION_SIZE);

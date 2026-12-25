@@ -44,6 +44,7 @@ static bool s_live[KEY_COUNT];     /* a live modified key (7.2) or a live lifted
 static bool s_ansi;                /* ansi.md 3: M, RAM only */
 static uint32_t s_ansi_entries;
 static uint32_t s_battery_presses;
+static uint16_t s_output_key;
 
 void keys_init(void)
 {
@@ -62,6 +63,7 @@ void keys_init(void)
     s_ansi = false; /* off at every start (ansi.md 3) */
     s_ansi_entries = 0;
     s_battery_presses = 0;
+    s_output_key = 0;
 }
 
 const kb_state_t *keys_state(void) { return &s_kb; }
@@ -69,6 +71,14 @@ uint32_t keys_consumer(void) { return s_cons; }
 bool keys_ansi(void) { return s_ansi; }
 uint32_t keys_ansi_entries(void) { return s_ansi_entries; }
 uint32_t keys_battery_presses(void) { return s_battery_presses; }
+
+uint16_t keys_take_output_key(void)
+{
+    uint16_t c = s_output_key;
+    s_output_key = 0;
+    return c;
+}
+
 uint16_t keys_consumer_usage(unsigned bit) { return bit < CONSUMER_BITS ? CONSUMER_USAGE[bit] : 0u; }
 
 int keys_consumer_bit_of_via(uint16_t via)
@@ -327,8 +337,10 @@ static void apply(uint8_t key, uint16_t code, bool press)
         }
     } else if (code == KC_BATTERY && press) {
         s_battery_presses++; /* no report; the release does nothing */
+    } else if (code >= KC_USB && code <= KC_BT_SLOT && press) {
+        s_output_key = code; /* the main loop acts on it (core/bt_radio.c); likewise no report */
     }
-    /* Anything else (KC_USB until Bluetooth, Topre functions without a v1 meaning, QMK features we do not have):
+    /* Anything else (Topre functions without a v1 meaning, QMK features we do not have):
      * nothing (7.6). KC_ANSI never gets here. */
 }
 

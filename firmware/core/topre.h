@@ -17,6 +17,7 @@
 #define TOPRE_BANK_SIZE    0x7000u /* each settings bank (14 pages) */
 #define TOPRE_BANK_SEQ     0x6FFDu /* sequence number */
 #define TOPRE_BANK_CRC     0x6FFEu /* CRC-16/MCRF4XX of 0x0000-0x6FFD, little-endian */
+#define TOPRE_BANK_NAME    0x0020u /* the first of five 32-byte names, ASCII, 0-padded: the device name */
 #define TOPRE_BLOCK_LEN    32u
 
 /* Valid when the CRC matches; nothing else is checked. */

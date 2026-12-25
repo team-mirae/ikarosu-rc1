@@ -36,8 +36,10 @@
 #define RCC_CICR            REG32(RCC_BASE + 0x20u)
 #define RCC_AHB2RSTR        REG32(RCC_BASE + 0x2Cu)
 #define RCC_APB1RSTR1       REG32(RCC_BASE + 0x38u)
+#define RCC_APB2RSTR        REG32(RCC_BASE + 0x40u)
 #define RCC_AHB2ENR         REG32(RCC_BASE + 0x4Cu)
 #define RCC_APB1ENR1        REG32(RCC_BASE + 0x58u)
+#define RCC_APB2ENR         REG32(RCC_BASE + 0x60u)
 #define RCC_CCIPR           REG32(RCC_BASE + 0x88u)
 #define RCC_CSR             REG32(RCC_BASE + 0x94u)
 #define RCC_CRRCR           REG32(RCC_BASE + 0x98u)
@@ -76,6 +78,7 @@
 #define RCC_APB1R1_CRS      (1u << 24)
 #define RCC_APB1R1_USBFS    (1u << 26)
 #define RCC_APB1R1_PWR      (1u << 28)
+#define RCC_APB2_SPI1       (1u << 12)
 #define RCC_CCIPR_I2C2SEL_Msk (3u << 14) /* 00 = PCLK1 */
 #define RCC_CCIPR_CLK48SEL_Msk (3u << 26) /* 00 = HSI48 on the L43x */
 
@@ -182,6 +185,25 @@
 
 /* ---- I2C2 (RM0394, I2C; register offsets in core/gauge.c) ------------------------------------------------ */
 #define I2C2_BASE           0x40005800u
+
+/* ---- SPI1 (RM0394, SPI) ---------------------------------------------------------------------------------- */
+#define SPI1_BASE           0x40013000u
+#define SPI1_CR1            REG32(SPI1_BASE + 0x00u)
+#define SPI1_CR2            REG32(SPI1_BASE + 0x04u)
+#define SPI1_SR             REG32(SPI1_BASE + 0x08u)
+#define SPI1_DR8            (*(volatile uint8_t *)(uintptr_t)(SPI1_BASE + 0x0Cu)) /* 8-bit access: one frame */
+#define SPI_CR1_CPHA        (1u << 0)
+#define SPI_CR1_CPOL        (1u << 1)
+#define SPI_CR1_MSTR        (1u << 2)
+#define SPI_CR1_BR_DIV16    (3u << 3)
+#define SPI_CR1_SPE         (1u << 6)
+#define SPI_CR1_SSI         (1u << 8)
+#define SPI_CR1_SSM         (1u << 9)
+#define SPI_CR2_DS_8BIT     (7u << 8)
+#define SPI_CR2_FRXTH       (1u << 12)
+#define SPI_SR_RXNE         (1u << 0)
+#define SPI_SR_TXE          (1u << 1)
+#define SPI_SR_BSY          (1u << 7)
 
 /* ---- DWT cycle counter (Arm DDI 0403) ------------------------------------------------------------------- */
 #define DEMCR               REG32(0xE000EDFCu)

@@ -1,5 +1,5 @@
 /*
- * ikarosu-rc1 0.5.0, "battery level on request" (firmware/README.md): a super-loop, no RTOS.
+ * ikarosu-rc1 0.6.0, "Bluetooth on USB power" (firmware/README.md): a super-loop, no RTOS.
  *
  * On USB power (PC6 low): power-up rail sequence, 80 MHz in voltage range 1, USB with A0.12's descriptors (NKRO
  * build: interface 1 offset 31 = 02), the EC scan (one pass every 2 ms in TIM7's interrupt), calibration and edge
@@ -7,8 +7,10 @@
  * boot/NKRO/consumer reports, ANSI mode (core/keys.c, ansi.md), remote wakeup, Vial on interface 4 (no unlock
  * gate), the vendor channel
  * (01, 02, C1, C3 incl. live key blocks 0-127, E0; everything else refused), the LED pattern, the battery key
- * (a read-only gauge read on I2C2, then a 1 s flash; core/gauge.c), and the safety net:
- *   - USB not configured within 20 s of start  -> hand off to Topre's updater (E0 record, reset);
+ * (a read-only gauge read on I2C2, then a 1 s flash; core/gauge.c), Bluetooth (core/bt_radio.c: off until its first
+ * key, and only while USB power is there), and the safety net:
+ *   - USB not configured within 20 s of start  -> hand off to Topre's updater (E0 record, reset); the 20 s count
+ *                                                  only while USB is the output, and Bluetooth always falls back to it;
  *   - any fault or unexpected interrupt         -> the same (platform/startup.c);
  *   - the previous reset was the IWDG's         -> the same, at once;
  *   - USB power gone for 100 ms                 -> a pending Vial save is written, then reset (we come back in
@@ -20,6 +22,7 @@
  */
 #include <stdint.h>
 
+#include "bt_radio.h"
 #include "calib.h"
 #include "cpu.h"
 #include "crc16.h"
@@ -63,8 +66,8 @@ static bool usb_power_at_boot(void)
 static void key_edge(uint8_t key, bool pressed)
 {
     keys_edge(key, pressed);
-    if (pressed) {
-        usb_app_key_pressed();
+    if (pressed && !radio_is_output()) {
+        usb_app_key_pressed(); /* typing over Bluetooth does not wake the USB host */
     }
 }
 
@@ -128,7 +131,9 @@ int main(void)
     bool scanning = scan_start(); /* also starts the cycle counter the gauge's timeout uses */
     board_gauge_bus();
     gauge_init();
-    uint32_t battery_seen = 0;
+    uint32_t battery_seen = 0, links_seen = 0;
+    radio_init(bank ? &bank[TOPRE_BANK_NAME] : NULL);
+    uint32_t usb_since = 0; /* USB has been the output since */
     uint16_t raw[MATRIX_CELLS];
     uint32_t pass_seen = 0;
     bool led_enabled = false;
@@ -148,7 +153,20 @@ int main(void)
         usb_app_task();
         uint32_t now = millis();
 
-        if (!usb_app_configured_once() && now >= USB_CONFIGURE_DEADLINE_MS && !handoff_pending()) {
+        uint16_t out_key = keys_take_output_key();
+        if (out_key && !handoff_pending()) {
+            radio_function(out_key, now); /* KC_BT_SLOT is the LED's, below */
+        }
+        if (handoff_pending() && radio_is_output()) {
+            radio_function(KC_USB, now); /* the updater does not know the module: leave it idle */
+        }
+        radio_task(now);
+        if (radio_is_output()) {
+            usb_since = now;
+        }
+
+        if (!usb_app_configured_once() && (uint32_t)(now - usb_since) >= USB_CONFIGURE_DEADLINE_MS &&
+            !handoff_pending()) {
             handoff_emergency();
         }
         if (!board_usb_power()) {
@@ -156,6 +174,7 @@ int main(void)
                 unplugged = true;
                 unplug_since = now;
             } else if ((uint32_t)(now - unplug_since) >= POWER_DEBOUNCE_MS) {
+                radio_shutdown();        /* the battery would go on feeding a connected module */
                 usb_app_vial_save_now(); /* on battery now: an edit from the last 500 ms is not lost */
                 cpu_system_reset();
             }
@@ -170,17 +189,28 @@ int main(void)
         uint32_t battery = keys_battery_presses();
         if (battery != battery_seen) {
             battery_seen = battery;
-            if (!handoff_pending() && link != USB_LINK_SUSPENDED) {
-                uint8_t colour = led_battery_colour(gauge_level());
+            if (!handoff_pending() && (radio_is_output() || link != USB_LINK_SUSPENDED)) {
+                uint8_t level = gauge_level();
                 now = millis(); /* the read took up to 2 ms */
-                led_ctl_flash(&led, colour, now);
+                led_ctl_flash(&led, led_battery_colour(level), now);
+                radio_battery(level);
             }
+        }
+        if (radio_connections() != links_seen) { /* bluetooth.md 5.6 (a): the level at every new link */
+            links_seen = radio_connections();
+            radio_battery(gauge_level());
+            now = millis();
+        }
+        if (out_key == KC_BT_SLOT) {
+            led_ctl_slot(&led, radio_slot(), now);
         }
 
         /* indicators.md 5: nothing shown once configured, except ANSI mode's cyan blink (ansi.md 8) and the battery
          * flash */
-        led_state_t want = led_choose(handoff_pending(), link == USB_LINK_NOT_CONFIGURED,
-                                      link == USB_LINK_SUSPENDED, keys_ansi());
+        led_state_t want = radio_is_output()
+                               ? led_choose_radio(handoff_pending(), radio_led(), keys_ansi())
+                               : led_choose(handoff_pending(), link == USB_LINK_NOT_CONFIGURED,
+                                            link == USB_LINK_SUSPENDED, keys_ansi());
         uint8_t rgb = led_ctl_update(&led, want, keys_ansi_entries(), now);
         bool lit = led_ctl_active(&led);
         if (scanning) {

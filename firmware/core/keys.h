@@ -43,6 +43,8 @@ uint32_t keys_ansi_entries(void);
 
 /* Presses of a KC_BATTERY key since start (indicators.md 5.1): the main loop reads the gauge when it changes. */
 uint32_t keys_battery_presses(void);
+/* The last output key pressed (7E01 USB, 7E02-7E09 Bluetooth) since the last call, or 0. */
+uint16_t keys_take_output_key(void);
 
 /* Consumer usage of a bit (usb.md 7.2), and the bit of a VIA code (0x00A8...), or -1. */
 uint16_t keys_consumer_usage(unsigned bit);
