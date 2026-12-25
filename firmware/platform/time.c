@@ -34,16 +34,19 @@ void delay_ms(uint32_t ms)
     }
 }
 
-void iwdg_start(void)
+static void iwdg_set(uint32_t prescaler, uint32_t reload)
 {
-    IWDG_KR = 0xCCCCu; /* start (turns LSI on) */
+    IWDG_KR = 0xCCCCu; /* start (turns LSI on), or no effect when it runs */
     IWDG_KR = 0x5555u; /* unlock PR/RLR */
-    IWDG_PR = 4u;      /* LSI / 64 = 500 Hz */
-    IWDG_RLR = 2000u;  /* 4 s */
+    IWDG_PR = prescaler;
+    IWDG_RLR = reload;
     for (uint32_t n = 0; IWDG_SR != 0u && n < 1000000u; n++) {
     }
     IWDG_KR = 0xAAAAu;
 }
+
+void iwdg_start(void) { iwdg_set(4u, 2000u); }     /* LSI / 64 = 500 Hz: 4 s */
+void iwdg_start_slow(void) { iwdg_set(6u, 4095u); } /* LSI / 256 = 125 Hz: about 32 s */
 
 void iwdg_feed(void) { IWDG_KR = 0xAAAAu; }
 

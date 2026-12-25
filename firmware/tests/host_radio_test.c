@@ -574,6 +574,95 @@ static void test_pairing_code(void)
     CHECK(m.violations == 0, "transaction rules (%u)", m.violations);
 }
 
+/* 0.7.0: no USB to go back to */
+static void test_on_battery(void)
+{
+    /* a start with a remembered slot */
+    start(NAME);
+    m.bonded[2] = 1;
+    radio_set_usb_power(false);
+    radio_set_last_slot(2);
+    radio_reconnect(s_now);
+    run(800);
+    CHECK(frames_up("RC1", "b202 ") && radio_led() == LED_BT_CONNECT_1 + 2, "B2 02 at once");
+    m.status = 0x08;
+    run(5);
+    CHECK(radio_slot() == 2 && radio_last_slot() == 2 && !radio_is_idle() && !radio_take_idle_event(), "connected");
+    CHECK(radio_quiet(), "nothing to do: may sleep");
+    m.log[0] = 0;
+    keys_edge(30, true);
+    CHECK(!radio_quiet(), "a report waits: not quiet");
+    run(3);
+    keys_edge(30, false);
+    run(3);
+    m.status = 0x01;
+    CHECK(!radio_quiet(), "ATTENTION: not quiet");
+    run(3);
+    CHECK(radio_quiet(), "quiet again");
+    m.log[0] = 0;
+    press(KC_USB);
+    run(5);
+    CHECK(frames("") && radio_slot() == 2, "Fn + 5 does nothing without USB power");
+
+    /* the host is gone for 60 s */
+    m.status = 0x02;
+    run(5);
+    CHECK(!radio_take_idle_event(), "reconnecting");
+    run(60000);
+    CHECK(radio_is_idle() && radio_is_output() && radio_take_idle_event() && !radio_take_idle_event(), "then idle");
+    CHECK(frames("04 b202 b401 ") && radio_led() == LED_OFF && radio_slot() == RADIO_SLOT_NONE && radio_quiet(),
+          "B4 01, LED off");
+    radio_reconnect(s_now);
+    run(5);
+    CHECK(frames("b202 "), "a key: slot 3 again");
+    press(KC_BT_CANCEL);
+    run(5);
+    CHECK(radio_led() == LED_BT_CONNECT_1 + 2, "cancel: the last slot");
+    m.log[0] = 0;
+    m.dead = true;
+    keys_edge(30, true);
+    keys_edge(30, false);
+    run(1100);
+    CHECK(radio_is_idle() && radio_take_idle_event() && !m.power, "a dead module: idle, off");
+    m.dead = false;
+    radio_reconnect(s_now);
+    run(800);
+    CHECK(frames_up("RC1", "b202 "), "a key starts it again");
+
+    /* delete all pairings */
+    press(KC_BT_PAIR);
+    run(5);
+    press(KC_BT_CLEAR);
+    run(5);
+    CHECK(frames("b401 b399 b401 ") && radio_is_idle() && radio_take_idle_event() && radio_last_slot() == RADIO_SLOT_NONE,
+          "B3 99, no slot known any more");
+
+    /* no slot known: slot 1 is asked first, so a pairing we forgot about is not replaced */
+    for (unsigned bonded = 0; bonded < 2; bonded++) {
+        start(NAME);
+        m.bonded[0] = (uint8_t)bonded;
+        radio_set_usb_power(false);
+        radio_set_last_slot(0xFF);
+        radio_reconnect(s_now);
+        run(800);
+        CHECK(frames_up("RC1", bonded ? "06 b200 " : "06 b100 "), "nothing remembered, slot 1 %s",
+              bonded ? "bonded" : "empty");
+    }
+
+    /* unplugged and plugged in while connected */
+    connected(1);
+    radio_set_usb_power(false);
+    run(1000);
+    CHECK(radio_slot() == 1 && frames(""), "unplugged: the link does not notice");
+    start(NAME);
+    radio_set_last_slot(1);
+    radio_reconnect(s_now);
+    CHECK(radio_is_output(), "plugged in, resumed on USB power");
+    run(60000);
+    CHECK(!radio_is_output(), "no host: USB, as always with USB power");
+    CHECK(m.violations == 0, "transaction rules (%u)", m.violations);
+}
+
 static void test_keys(void)
 {
     static const struct {
@@ -637,6 +726,7 @@ int main(void)
     test_trouble();
     test_reports();
     test_pairing_code();
+    test_on_battery();
     test_keys();
     test_led();
     printf("host radio tests: %d passed, %d failed\n", s_pass, s_fail);

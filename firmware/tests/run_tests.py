@@ -5,8 +5,8 @@
    - tests/host_core_test.c: vendor channel replies, journal and boot-record format, CRC, LED patterns;
    - tests/host_keys_test.c: the scan sequence against a register model (tests/scan_io.h), calibration, keys and
      the Fn layer, report bytes and the report pipeline, a replayed fast-typing sequence.
-   - tests/host_ansi_test.c, host_vial_test.c, host_battery_test.c, host_radio_test.c: ANSI mode, Vial, the
-     battery check, Bluetooth.
+   - tests/host_ansi_test.c, host_vial_test.c, host_battery_test.c, host_radio_test.c, host_power_test.c: ANSI mode,
+     Vial, the battery check, Bluetooth, charging and the power button.
 2. The .rfb packer (tools/pack_rfb.py) against updater-handoff.md's vectors.
 3. If a build exists (firmware/build/), checks on it: vector table, identity string, sizes, the packed .rfb.
 
@@ -44,6 +44,8 @@ C_TESTS = {
                         "usb/usb_descriptors.c"), ("RC1_NKRO=1", "RC1_VIAL=1")),
     "host_battery_test": (("core/gauge.c", "core/led.c", "core/keymap.c", "core/keys.c", "core/ansi.c",
                            "core/matrix.c"), ()),
+    "host_power_test": (("core/charger.c", "core/button.c", "core/topre.c", "core/calib.c", "core/matrix.c",
+                         "core/journal.c", "core/crc16.c"), ()),
     "host_radio_test": (("core/bt_radio.c", "core/report.c", "core/led.c", "core/keymap.c", "core/keys.c",
                          "core/ansi.c", "core/matrix.c"), ()),
 }

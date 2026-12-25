@@ -33,6 +33,9 @@ _Static_assert(RC1_TOPRE_VERSION <= 0x0A000102u, "version must not be newer than
 #define RAM_BLOCK_LIVE_KEYS     128u /* C3 0-127: per-key live record, 24 bytes (calibration.md) */
 #define RAM_BLOCK_LIVE_LEN      24u
 #define RAM_BLOCK_MODEL_CODE    157u
+#define RAM_BLOCK_BATTERY       159u /* battery level, percent */
+#define RAM_BLOCK_POWER         200u /* ours (0.7.0): power status, 16 bytes (core/power_status.h) */
+#define RAM_BLOCK_POWER_LEN     16u
 #define RC1_MODEL_CODE          0x93u
 
 typedef enum {
@@ -56,6 +59,7 @@ uint16_t vendor_hook_image_crc(void);                /* CRC-16/MCRF4XX of our 12
 bool vendor_hook_usb_mode(void);                     /* true on USB (PC6 low) */
 /* C3 n, n < 128: the key record of key index n, 24 bytes (calibration.md "C3 live blocks"). */
 void vendor_hook_live_block(uint8_t n, uint8_t out[RAM_BLOCK_LIVE_LEN]);
+void vendor_hook_power(uint8_t out[RAM_BLOCK_POWER_LEN]); /* byte 3 = battery level, 0 = unknown */
 bool vendor_hook_e0_arm(void);                       /* append the E0 boot record, read back, true if verified */
 
 #endif /* RC1_VENDOR_H */

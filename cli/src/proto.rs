@@ -3,7 +3,7 @@
 //! Request: `AA AA <cmd> <param> <len> <payload...>`; reply: `55 55 <cmd> <status> <x> <len> <payload...>`.
 //!
 //! Only what the CLI needs, and nothing that writes settings: `01` session, `02` device info, `C1` ROM block read,
-//! and the update `E0`–`E3`. There is deliberately no `C0` (save/revert) or `C2` (ROM write) here.
+//! `C3` 200 (ikarosu-rc1's own power status, read-only) and the update `E0`–`E3`. There is deliberately no `C0` (save/revert) or `C2` (ROM write) here.
 //!
 //! Adapted from openrealforce (openhhkb `cli/src/realforce/proto.rs`, CC0), whose E0–E3 sequence re-flashed A0.12
 //! on our RC1 on 2026-12-20.
@@ -21,6 +21,7 @@ const TIMEOUT_MS: u64 = 3000;
 pub const CMD_SESSION: u8 = 0x01;
 pub const CMD_INFO: u8 = 0x02;
 pub const CMD_ROM_READ: u8 = 0xC1;
+pub const CMD_RAM_READ: u8 = 0xC3;
 pub const CMD_FIRMUP_MODE: u8 = 0xE0;
 pub const CMD_FIRMUP_START: u8 = 0xE1;
 pub const CMD_FIRMUP_SEND: u8 = 0xE2;
@@ -30,6 +31,8 @@ pub const BLOCK: usize = 32;
 pub const ROM_BLOCKS: u8 = 192;
 /// ROM block 2: factory data, where a unit number may be.
 pub const UNIT_BLOCK: u8 = 2;
+/// RAM block 200: ikarosu-rc1's power status (firmware/core/power_status.h), from 0.7.0.
+pub const POWER_BLOCK: u8 = 200;
 /// Stream bytes per E2 block.
 pub const E2_CHUNK: usize = 57;
 
@@ -120,6 +123,11 @@ impl Proto {
         Ok(d.try_into().unwrap())
     }
 
+    /// ikarosu-rc1's power status; None when this firmware does not have it. Ask ikarosu-rc1 only.
+    pub fn power(&self) -> Result<Option<Power>> {
+        Ok(Power::parse(&self.request(CMD_RAM_READ, &[POWER_BLOCK], TIMEOUT_MS)?))
+    }
+
     /// Whether the application is answering: `C1` 0 with status 0 and 32 bytes. Topre's updater doesn't serve it.
     pub fn answers_rom(&self) -> bool {
         self.rom_read(0).is_ok()
@@ -155,5 +163,105 @@ impl Proto {
     pub fn firmup_end(&self) -> Result<()> {
         self.request(CMD_FIRMUP_END, &[], UPDATE_TIMEOUTS.e3)?;
         Ok(())
+    }
+}
+
+/// `C3` 200, format 1 (firmware/core/power_status.h).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Power {
+    pub usb: bool,
+    pub valid: bool,
+    pub enable_pin: bool,
+    pub fast_pin: bool,
+    pub charger: u8,
+    pub level: u8,
+    pub current_ma: f64,
+    pub temp_c: i8,
+    pub why: u8,
+    pub minutes: u16,
+    pub output: u8,
+    pub radio_failures: u8,
+    pub eco_minutes: u16,
+    pub last_slot: u8,
+}
+
+impl Power {
+    pub fn parse(d: &[u8]) -> Option<Power> {
+        if d.len() < 16 || d[0] != 1 {
+            return None;
+        }
+        Some(Power {
+            usb: d[1] & 1 != 0,
+            valid: d[1] & 2 != 0,
+            enable_pin: d[1] & 4 != 0,
+            fast_pin: d[1] & 8 != 0,
+            charger: d[2],
+            level: d[3],
+            // 1.5625 uV per bit across the 0.115 Ohm sense resistor (power.md 4.2)
+            current_ma: i16::from_be_bytes([d[4], d[5]]) as f64 * 1.5625e-3 / 0.115,
+            temp_c: d[6] as i8,
+            why: d[7],
+            minutes: u16::from_be_bytes([d[8], d[9]]),
+            output: d[10],
+            radio_failures: d[11],
+            eco_minutes: u16::from_be_bytes([d[12], d[13]]),
+            last_slot: d[14],
+        })
+    }
+
+    pub fn describe(&self) -> String {
+        let slot = |s: u8| match s {
+            0..=3 => format!("Bluetooth slot {}", s + 1),
+            4 => "USB".into(),
+            _ => "none".into(),
+        };
+        let gauge = if self.valid {
+            format!("{} %, {:+.1} mA ({}), {} C", self.level, self.current_ma,
+                if self.current_ma > 0.0 { "into the battery" } else { "out of the battery" }, self.temp_c)
+        } else {
+            "no valid gauge reading".into()
+        };
+        let state = match self.charger {
+            0 => "off", 1 => "starting", 2 => "charging", 3 => "full", 4 => "stopped until USB is unplugged", _ => "?",
+        };
+        let why = match self.why {
+            1 => " (no USB power)", 2 => " (no gauge reading)", 3 => " (temperature)", 4 => " (4 hours)",
+            5 => " (the current ended before the battery was full)", _ => "",
+        };
+        let eco = match self.eco_minutes { 0 => "never".into(), m => format!("after {m} min") };
+        format!(
+            "battery: {gauge}\ncharger: {state}{why}, {} min so far; PC9 {}, PC7 {}\noutput:  {}; last Bluetooth slot: {}; \
+             module failures: {}\npower:   {}; automatic power-off on battery: {eco}",
+            self.minutes,
+            if self.enable_pin { "high" } else { "low" },
+            if self.fast_pin { "high" } else { "low" },
+            slot(self.output),
+            slot(self.last_slot),
+            self.radio_failures,
+            if self.usb { "USB" } else { "battery" },
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn power_status() {
+        let mut d = [1, 0x0F, 2, 57, 0x04, 0x00, 24, 0, 0, 90, 0, 0, 0, 30, 0, 0];
+        let p = Power::parse(&d).unwrap();
+        assert!(p.usb && p.valid && p.enable_pin && p.fast_pin);
+        assert!((p.current_ma - 13.9).abs() < 0.05); // power.md 11
+        let s = p.describe();
+        assert!(s.contains("57 %, +13.9 mA (into the battery), 24 C"), "{s}");
+        assert!(s.contains("charging, 90 min") && s.contains("Bluetooth slot 1") && s.contains("after 30 min"), "{s}");
+        d[4..6].copy_from_slice(&[0xFF, 0xF0]);
+        d[6] = 0xFB;
+        let p = Power::parse(&d).unwrap();
+        assert!((p.current_ma + 0.217).abs() < 0.001 && p.temp_c == -5);
+        d[0] = 2;
+        assert_eq!(Power::parse(&d), None);
+        assert_eq!(Power::parse(&[]), None); // 0.6.1 and older, and A0.12: no data
     }
 }

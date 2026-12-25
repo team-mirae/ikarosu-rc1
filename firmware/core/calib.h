@@ -75,6 +75,9 @@ bool calib_sample(uint8_t key, uint16_t raw, uint32_t t_ms);
 typedef void (*calib_edge_fn)(uint8_t key, bool pressed);
 void calib_pass(const uint16_t raw[MATRIX_CELLS], uint32_t t_ms, calib_edge_fn edge);
 
+/* No key is pressed, or decided pressed and waiting for its confirmation: the scan may pause (battery). */
+bool calib_quiet(void);
+
 const calib_key_t *calib_key(uint8_t key);
 /* Threshold (raw delta) of a key with its current span, the actuation bias and the active map. */
 uint16_t calib_threshold(uint8_t key);

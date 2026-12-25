@@ -74,10 +74,12 @@
 #define RCC_AHB2_GPIOA      (1u << 0)
 #define RCC_AHB2_GPIOB      (1u << 1)
 #define RCC_AHB2_GPIOC      (1u << 2)
+#define RCC_APB1R1_RTCAPB   (1u << 10)
 #define RCC_APB1R1_I2C2     (1u << 22)
 #define RCC_APB1R1_CRS      (1u << 24)
 #define RCC_APB1R1_USBFS    (1u << 26)
 #define RCC_APB1R1_PWR      (1u << 28)
+#define RCC_APB2_SYSCFG     (1u << 0)
 #define RCC_APB2_SPI1       (1u << 12)
 #define RCC_CCIPR_I2C2SEL_Msk (3u << 14) /* 00 = PCLK1 */
 #define RCC_CCIPR_CLK48SEL_Msk (3u << 26) /* 00 = HSI48 on the L43x */
@@ -92,6 +94,9 @@
 #define PWR_CR1             REG32(PWR_BASE + 0x00u)
 #define PWR_CR2             REG32(PWR_BASE + 0x04u)
 #define PWR_SR2             REG32(PWR_BASE + 0x14u)
+#define PWR_CR1_LPMS_Msk    (7u << 0)
+#define PWR_CR1_LPMS_STOP2  (2u << 0)
+#define PWR_CR1_DBP         (1u << 8)
 #define PWR_CR1_VOS_Msk     (3u << 9)
 #define PWR_CR1_VOS_RANGE1  (1u << 9)
 #define PWR_CR2_USV         (1u << 10)
@@ -104,6 +109,8 @@
 #define FLASH_SR            REG32(FLASH_R_BASE + 0x10u)
 #define FLASH_CR            REG32(FLASH_R_BASE + 0x14u)
 #define FLASH_ECCR          REG32(FLASH_R_BASE + 0x18u)
+#define FLASH_OPTR          REG32(FLASH_R_BASE + 0x20u)
+#define FLASH_OPTR_IWDG_STOP (1u << 17) /* 1 = the IWDG goes on in Stop modes (as delivered) */
 
 #define FLASH_ACR_LATENCY_Msk (7u << 0)
 #define FLASH_ACR_PRFTEN    (1u << 8)
@@ -204,6 +211,17 @@
 #define SPI_SR_RXNE         (1u << 0)
 #define SPI_SR_TXE          (1u << 1)
 #define SPI_SR_BSY          (1u << 7)
+
+/* ---- EXTI, SYSCFG, RTC backup register (RM0394): power off and wake --------------------------------------- */
+#define SYSCFG_EXTICR2      REG32(0x40010000u + 0x0Cu)
+#define SYSCFG_EXTICR3      REG32(0x40010000u + 0x10u)
+#define EXTI_IMR1           REG32(0x40010400u + 0x00u)
+#define EXTI_FTSR1          REG32(0x40010400u + 0x0Cu)
+#define EXTI_PR1            REG32(0x40010400u + 0x14u)
+#define EXTI9_5_IRQ         23u
+#define RTC_BKP0R           REG32(0x40002800u + 0x50u)
+#define RTC_BKP1R           REG32(0x40002800u + 0x54u)
+#define SCB_SCR_SLEEPDEEP   (1u << 2)
 
 /* ---- DWT cycle counter (Arm DDI 0403) ------------------------------------------------------------------- */
 #define DEMCR               REG32(0xE000EDFCu)

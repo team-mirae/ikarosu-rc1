@@ -14,12 +14,14 @@
 #include <string.h>
 
 #include "tusb.h"
+#include "device/dcd.h"
 
 #include "bt_radio.h"
 #include "calib.h"
 #include "cpu.h"
 #include "hid_class.h"
 #include "platform.h"
+#include "power_status.h"
 #include "report.h"
 #include "stm32l433_regs.h"
 #include "usb_descriptors.h"
@@ -37,6 +39,8 @@ static uint8_t s_reply[REPLY_DEPTH][VENDOR_REPORT_LEN];
 static uint8_t s_head, s_count;
 static bool s_sending;
 static bool s_configured_once;
+static volatile bool s_host_seen;
+static bool s_stopped; /* on battery: TinyUSB is not called */
 static uint8_t s_host_leds; /* SET_REPORT on interface 0: stored, unused (the RC1 has no lock LEDs) */
 static uint16_t s_image_crc;
 static const uint8_t *s_bank;
@@ -72,7 +76,7 @@ static void drop_replies(void)
 
 /* ---- start-up and interrupt ---------------------------------------------------------------------------------- */
 
-void usb_app_init(uint16_t image_crc, const uint8_t *bank)
+void usb_app_init(uint16_t image_crc, const uint8_t *bank, bool usb)
 {
     s_bank = bank;
     s_image_crc = image_crc;
@@ -82,12 +86,38 @@ void usb_app_init(uint16_t image_crc, const uint8_t *bank)
 #else
     report_init(false);
 #endif
+    s_stopped = !usb;
+    if (!usb) {
+        return;
+    }
     clock_usb_on();
     board_usb_pins();
     nvic_set_priority(USB_FS_IRQ, IRQ_PRIO_USB);
     const tusb_rhport_init_t init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_FULL};
     (void)tusb_init(0, &init); /* D+ pull-up on: the host sees the device attach */
 }
+
+void usb_app_stop(void)
+{
+    s_stopped = true;
+    report_set_link(false);
+    nvic_disable(USB_FS_IRQ);
+    board_usb_detach();
+    clock_usb_off();
+    NVIC_ICPR(USB_FS_IRQ >> 5) = 1u << (USB_FS_IRQ & 31u);
+}
+
+/* TinyUSB's hook for every device event, in the interrupt or not. */
+void tud_event_hook_cb(uint8_t rhport, uint32_t eventid, bool in_isr)
+{
+    (void)rhport;
+    (void)in_isr;
+    if (eventid == DCD_EVENT_SETUP_RECEIVED) {
+        s_host_seen = true;
+    }
+}
+
+bool usb_app_host_seen(void) { return s_host_seen; }
 
 void USB_IRQHandler(void);
 void USB_IRQHandler(void) { tud_int_handler(0); }
@@ -145,7 +175,7 @@ void tud_resume_cb(void)
 
 void usb_app_key_pressed(void)
 {
-    if (tud_suspended() && s_wake_armed) {
+    if (!s_stopped && tud_suspended() && s_wake_armed) {
         (void)tud_remote_wakeup(); /* RESUME on the bus; the press itself is not queued */
     }
 }
@@ -154,7 +184,7 @@ bool usb_app_configured_once(void) { return s_configured_once; }
 
 usb_link_t usb_app_link(void)
 {
-    if (!tud_mounted()) {
+    if (s_stopped || !tud_mounted()) {
         return USB_LINK_NOT_CONFIGURED;
     }
     return tud_suspended() ? USB_LINK_SUSPENDED : USB_LINK_CONFIGURED;
@@ -278,6 +308,9 @@ void usb_app_in_complete(uint8_t itf)
 
 void usb_app_task(void)
 {
+    if (s_stopped) {
+        return;
+    }
     tud_task();
 
     /* usb.md 8.2: one report per pass, removed from the queue only when the send was accepted. */
@@ -328,4 +361,5 @@ uint16_t vendor_hook_image_crc(void) { return s_image_crc; }
 const uint8_t *vendor_hook_settings_bank(void) { return s_bank; }
 bool vendor_hook_usb_mode(void) { return board_usb_power(); }
 void vendor_hook_live_block(uint8_t n, uint8_t out[RAM_BLOCK_LIVE_LEN]) { calib_c3_block(n, out); }
+void vendor_hook_power(uint8_t out[RAM_BLOCK_POWER_LEN]) { power_status(out); }
 bool vendor_hook_e0_arm(void) { return flash_boot_record_handoff(); }

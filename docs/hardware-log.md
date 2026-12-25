@@ -47,3 +47,7 @@ Every install on a real RC1, newest last. One change per install; the user check
   installed with `ikarosu-rc1 flash` over 0.5.0. Came back as `C1HJ53 A0.09`. User: macOS asks for a pairing code, and it
   cannot be typed. So the module starts, takes our commands and is seen by the host; 0.6.0 sent it no keys before the
   link was up. Fixed in 0.6.1.
+- 2026-12-26: **firmware 0.6.1** (`ikarosu-rc1-0.6.1-c1hj.rfb`, A0.0A, 29,384 B: a pairing code can be typed) installed
+  with `ikarosu-rc1 flash` over 0.6.0. Came back as `C1HJ53 A0.0a`. User: **everything seems to work on Bluetooth**
+  while plugged in, and the keyboard goes dead when unplugged (as designed so far: no battery operation yet). The
+  individual checks (pairing code, Shift, held key, media keys) were not reported one by one.

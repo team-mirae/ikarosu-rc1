@@ -16,6 +16,7 @@ where the binary was built).
 | Command | What it does |
 |---|---|
 | `ikarosu-rc1 list` | Lists connected RC1s: model and version (from `02`), whether Topre's stock A0.12, ikarosu-rc1 (`A0.0n`) or something else runs, the **unit number** if ROM block 2 carries one, application or Topre's updater. Read-only: sends only `01`, `02` and `C1` to an RC1 JIS. A US RC1 (`0853:031B`) and other Topre devices are listed as unsupported and get nothing. |
+| `ikarosu-rc1 battery [--target <unit>]` | Battery level, current, temperature, charger state and the Bluetooth output of a keyboard running ikarosu-rc1 0.7.0 or later. Read-only: `C3` block 200 besides what `list` sends; nothing is asked of stock firmware. |
 | `ikarosu-rc1 flash <file> [--target <unit>] [--yes \| --ignore-warnings] [--official <file>]` | Installs a `.rfb`. Back to stock: `ikarosu-rc1 flash vendor/C1HJ_verA012.rfb`. |
 | `ikarosu-rc1 check <file> [--official <file>]` | Runs `flash`'s container checks on the file only (no keyboard, nothing sent): Topre's official A0.12, an A0.12 repack, an ikarosu-rc1 build or unknown, and the application bytes used of 128 KiB. |
 | `ikarosu-rc1 build [--version <commit\|tag\|number>]` | Builds ikarosu-rc1 (below). Sends nothing to a keyboard. |

@@ -884,6 +884,18 @@ static void test_fast_typing(void)
         pass();
     }
     CHECK(calib_key(KEY_A)->rest == 850 && calib_key(KEY_G)->rest == 850, "replay: rest settled after 64 passes");
+    /* the battery nap may start only when no key is down or on its way (0.7.0) */
+    CHECK(calib_quiet(), "all up: quiet");
+    set_raw(KEY_A, 1700);
+    pass();
+    CHECK(!calib_quiet() && !calib_key(KEY_A)->state, "a press not confirmed yet: not quiet");
+    pass();
+    CHECK(!calib_quiet() && calib_key(KEY_A)->state, "a key down: not quiet");
+    set_raw(KEY_A, 850);
+    pass();
+    CHECK(!calib_quiet(), "a release not confirmed yet: not quiet");
+    pass();
+    CHECK(calib_quiet(), "quiet again");
     memset(s_presses, 0, sizeof s_presses);
     memset(s_prev, 0, sizeof s_prev);
     s_prev[0] = 1;

@@ -235,3 +235,37 @@ made these choices:
 69. **Resets.** Before the unplug reset and VIA `0B` the module gets `B4 01` (20 ms at most), and a hand-off to the
     updater first goes back to USB. Whether PC11 low switches the module off is open question 2.
 70. **Vendor `C3` 158 and 160** (active and last slot) still answer 0.
+
+## New in 0.7.0
+
+power.md describes A0.12; its ikarosu-rc1 section (4.5) covers only the battery check, and section 9 says charging is not
+implemented yet. The user asked for charging and battery operation in one release (2026-12-26). Choices:
+
+71. **Pin roles** (power.md 2, open questions 1, 2, 12). PC9 as the charger enable and PC7 as the current select are
+    static readings, marked [G]. *Chosen:* drive them exactly as A0.12 does, under the conditions below, and report
+    current and temperature over USB (`C3` 200) so that the first charge can be checked without opening the case.
+72. **When to charge** (9.1). *Chosen:* A0.12's limits, and stricter where it has none: the temperature must be 10-35 C
+    at every start (A0.12 may start at plug-in without looking), a valid reading is required (Status.POR and FStat.DNR
+    clear; three misses stop charging), 4 hours at most (the manual's limit), and if the current ends at 97 % or
+    below, no new try until USB is unplugged, so that a safety timer in the charger IC is not restarted over and over.
+    A gauge that was reset (battery disconnected or fully empty) therefore needs A0.12 once.
+73. **Gauge writes.** A0.12 moves VAlrtTh when charging starts and stops. *Chosen:* not done; the gauge is never written.
+74. **Boot on battery is always "off"** (5.1), and every power-off is a reset into it. In STOP2 the IWDG goes on with
+    its longest period (about 32 s) and resets the MCU: if the wake-up by the button or by USB ever failed, plugging in
+    would still be noticed within 32 s, instead of needing the case opened (REENGINEER.md, "nothing may fail closed").
+    A mark in backup register 1 keeps that reset from being taken for a hang.
+75. **Last output** (bluetooth.md 7.5). *Chosen:* the last Bluetooth slot in RTC backup register 0 instead of a flash
+    journal. When it is lost (empty battery), slot 1 is asked first whether it is bonded; A0.12 would pair on it.
+76. **Unplugged while USB is the output**: powers off (5.4), without the yellow light (indicators.md open question 10:
+    yellow only for the held button). **Plugged in**: a reset; Bluetooth reconnects if it was in use (8).
+77. **Power button on USB power.** A0.12 can be switched off there too. *Chosen:* a 2 s hold does nothing with USB power,
+    and 10 s hand off to the updater, because 78 removes the unconditional 20 s rule.
+78. **Safety net on a charger.** The 20 s rule sent a keyboard on a wall charger into the updater, where it would neither
+    charge nor type. *Chosen:* the 20 s count only after a host has sent a SETUP request.
+79. **Eco** (7.1). *Chosen:* read from the bank A0.12 would load (`0x00E0` level, `0x00E1` Lv4 minutes; Lv4 always powers
+    off, as the order of its LED and action bytes is not certain). Not changeable from the keyboard yet (Fn + F11).
+80. **Idle sleep** (6.2). *Chosen:* only after 3 s without a key, to keep the feel while typing, and 2 ms of scanning are
+    thrown away after the sensing supply returns (its settling time is not known).
+81. **Fan-out of a fault on battery.** The updater starts on battery and waits; the keyboard looks dead until plugged in.
+82. **Empty battery.** As A0.12, nothing powers off at a critical level; the cell's protection ends it.
+83. **Not measured:** current while typing, napping and off; whether PC11 low switches the module off.

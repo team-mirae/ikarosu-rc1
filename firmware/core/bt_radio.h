@@ -1,11 +1,12 @@
 /*
  * The Bluetooth module (bluetooth.md, feature 5's second slice, firmware 0.6.0): bring-up, the SPI command protocol,
- * slots, pairing and reports, while the keyboard runs on USB power. Pure logic over bt_io.h (pins, SPI, a cycle
+ * slots, pairing and reports. Pure logic over bt_io.h (pins, SPI, a cycle
  * counter), stepped from the main loop; it never waits, except in radio_shutdown().
  *
- * The module stays off until the first Bluetooth key, every start is on USB, and nothing is written to flash. Every
- * state that is not Connected ends on USB by itself (180 s in pairing mode, 60 s otherwise), and so does a module
- * that stops answering.
+ * On USB power the module stays off until the first Bluetooth key, and every state that is not Connected ends on USB by
+ * itself (180 s in pairing mode, 60 s otherwise), as does a module that stops answering. On battery there is no USB to
+ * go back to: the same cases end in "idle" (module told to idle, or off), and the main loop decides whether to power
+ * off or to wait for a key and reconnect. Nothing is written to flash.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -25,6 +26,16 @@ void radio_init(const uint8_t *name);
 /* A press of 7E01-7E08 (vial.md 8.3); anything else is ignored. */
 void radio_function(uint16_t code, uint32_t now);
 void radio_task(uint32_t now);
+
+/* USB power came or went. Going to battery while USB is the output is the main loop's business (it powers off). */
+void radio_set_usb_power(bool usb);
+/* Connect to the last Bluetooth slot; with none known, ask the module about slot 1 and connect or pair. */
+void radio_reconnect(uint32_t now);
+void radio_set_last_slot(uint8_t slot); /* 0-3, anything else = none known */
+uint8_t radio_last_slot(void);          /* 0-3 or RADIO_SLOT_NONE */
+bool radio_is_idle(void);               /* on battery with no link and not trying to get one */
+bool radio_take_idle_event(void);       /* it became idle since the last call */
+bool radio_quiet(void);                 /* nothing to do for the module now: the MCU may sleep */
 
 bool radio_is_output(void);        /* keys belong to Bluetooth (pairing and connecting included), not to USB */
 uint8_t radio_slot(void);          /* 0-3 connected slot, RADIO_SLOT_USB, or RADIO_SLOT_NONE while not connected */

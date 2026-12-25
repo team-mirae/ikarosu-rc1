@@ -39,7 +39,7 @@
 #define QUEUE             4u
 
 typedef enum { P_OFF, P_SETTLE1, P_RESET, P_SETTLE2, P_WAIT_READY, P_PROBE, P_UP } power_t;
-typedef enum { L_USB, L_PAIRING, L_CHECK, L_WAIT_PAIR, L_CONNECTING, L_CONNECTED } link_t;
+typedef enum { L_USB, L_PAIRING, L_CHECK, L_WAIT_PAIR, L_CONNECTING, L_CONNECTED, L_IDLE } link_t;
 
 static uint8_t s_name[NAME_LEN];
 static power_t s_power;
@@ -48,7 +48,9 @@ static uint8_t s_try;
 static link_t s_link;
 static uint32_t s_link_t0;
 static uint8_t s_target;
-static uint8_t s_last; /* the last connected output, for "cancel" (7.4); RAM only */
+static uint8_t s_last;    /* the last connected output, for "cancel" (7.4) */
+static uint8_t s_last_bt; /* the last connected Bluetooth slot; the main loop keeps it over a power-off */
+static bool s_usb_power, s_idle_event;
 static struct {
     uint8_t cmd, arg;
 } s_q[QUEUE];
@@ -79,6 +81,9 @@ void radio_init(const uint8_t *name)
     s_link = L_USB;
     s_target = RADIO_SLOT_USB;
     s_last = RADIO_SLOT_USB;
+    s_last_bt = RADIO_SLOT_NONE;
+    s_usb_power = true;
+    s_idle_event = false;
     s_qn = 0;
     s_identity_due = s_gap = s_waiting = false;
     s_read = 0;
@@ -152,14 +157,21 @@ static void queue(uint8_t cmd, uint8_t arg)
     }
 }
 
-static void choose_usb(uint32_t now)
+/* No Bluetooth (any more): the keys go to USB, or on battery nowhere until a key or the button reconnects. */
+static void leave(uint32_t now)
 {
     queue_clear();
     if (s_power != P_OFF) {
         queue(CMD_IDLE, 0x01u);
     }
-    s_target = s_last = RADIO_SLOT_USB;
-    set_link(L_USB, now);
+    if (s_usb_power) {
+        s_target = s_last = RADIO_SLOT_USB;
+        set_link(L_USB, now);
+    } else {
+        s_target = RADIO_SLOT_NONE;
+        set_link(L_IDLE, now);
+        s_idle_event = true;
+    }
 }
 
 static void choose_slot(uint8_t cmd, uint8_t slot, link_t l, uint32_t now)
@@ -194,7 +206,7 @@ static void power_on(uint32_t now)
     }
 }
 
-/* No module, or it stopped answering: off, and the keys go back to USB. The next Bluetooth key tries again. */
+/* No module, or it stopped answering: off, and out of Bluetooth. The next Bluetooth key tries again. */
 static void give_up(uint32_t now)
 {
     s_failures++;
@@ -204,7 +216,7 @@ static void give_up(uint32_t now)
     s_qn = 0;
     s_identity_due = false;
     s_read = 0;
-    choose_usb(now);
+    leave(now);
 }
 
 static void comm_failed(uint32_t now)
@@ -237,8 +249,8 @@ void radio_function(uint16_t code, uint32_t now)
     }
     switch (code) {
     case KC_USB:
-        if (s_link != L_USB) {
-            choose_usb(now);
+        if (s_link != L_USB && s_usb_power) { /* power.md 8: only with USB power */
+            leave(now);
         }
         break;
     case KC_BT_PAIR: /* 7.2 */
@@ -250,26 +262,62 @@ void radio_function(uint16_t code, uint32_t now)
             set_link(L_PAIRING, now);
         }
         break;
-    case KC_BT_CANCEL: /* 7.4 */
-        if (s_link == L_USB || s_link == L_CONNECTED) {
+    case KC_BT_CANCEL: { /* 7.4 */
+        if (s_link == L_USB || s_link == L_CONNECTED || s_link == L_IDLE) {
             break;
         }
-        if (s_last == RADIO_SLOT_USB) {
-            choose_usb(now);
+        uint8_t back = s_usb_power ? s_last : s_last_bt;
+        if (back < 4u) {
+            choose_slot(CMD_CONNECT, back, L_CONNECTING, now);
         } else {
-            choose_slot(CMD_CONNECT, s_last, L_CONNECTING, now);
+            leave(now);
         }
         break;
+    }
     case KC_BT_CLEAR: /* 7.7 */
         if (s_link == L_PAIRING) {
             queue_clear();
             queue(CMD_FORGET, 0x99u);
-            choose_usb(now);
+            s_last_bt = RADIO_SLOT_NONE;
+            leave(now);
         }
         break;
     default:
         break;
     }
+}
+
+void radio_set_usb_power(bool usb) { s_usb_power = usb; }
+void radio_set_last_slot(uint8_t slot) { s_last_bt = slot < 4u ? slot : RADIO_SLOT_NONE; }
+uint8_t radio_last_slot(void) { return s_last_bt; }
+bool radio_is_idle(void) { return s_link == L_IDLE; }
+
+bool radio_take_idle_event(void)
+{
+    bool e = s_idle_event;
+    s_idle_event = false;
+    return e;
+}
+
+void radio_reconnect(uint32_t now)
+{
+    if (s_link != L_USB && s_link != L_IDLE) {
+        return;
+    }
+    s_idle_event = false;
+    power_on(now);
+    if (s_last_bt < 4u) {
+        choose_slot(CMD_CONNECT, s_last_bt, L_CONNECTING, now);
+    } else {
+        choose_slot(CMD_BONDED, 0u, L_CHECK, now);
+    }
+}
+
+bool radio_quiet(void)
+{
+    uint8_t buf[REPORT_RADIO_MAX];
+    return s_power == P_OFF || (s_power == P_UP && !s_read && !s_qn && !s_identity_due && !s_battery_due &&
+                                !bt_io_attention() && report_radio_peek(buf) == 0u);
 }
 
 /* ---- replies (5.3, 5.4) -------------------------------------------------------------------------------------- */
@@ -284,7 +332,7 @@ static void status(uint8_t b, uint32_t now)
     /* Only once our own B1/B2 is out: an earlier "connected" belongs to the slot we just left. */
     if ((b & ST_CONNECTED) && (s_link == L_CONNECTING || s_link == L_WAIT_PAIR) && (s_qn == 0u || lost)) {
         set_link(L_CONNECTED, now);
-        s_last = s_target;
+        s_last = s_last_bt = s_target;
         s_battery_sent = 0;
         s_connections++;
     }
@@ -480,7 +528,7 @@ void radio_task(uint32_t now)
     if ((s_link == L_PAIRING && (uint32_t)(now - s_link_t0) >= PAIRING_MODE_MS) ||
         ((s_link == L_CHECK || s_link == L_WAIT_PAIR || s_link == L_CONNECTING) &&
          (uint32_t)(now - s_link_t0) >= WAITING_MS)) {
-        choose_usb(now); /* power.md 7.3 on USB power */
+        leave(now); /* power.md 7.3 */
     }
 }
 

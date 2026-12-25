@@ -14,7 +14,9 @@ typedef enum { USB_LINK_NOT_CONFIGURED = 0, USB_LINK_CONFIGURED, USB_LINK_SUSPEN
 
 /* HSI48 + CRS, pins, TinyUSB; image_crc for ROM block 191, bank = Topre's settings bank chosen at start-up (or NULL)
  * for the C1 blocks. */
-void usb_app_init(uint16_t image_crc, const uint8_t *bank);
+void usb_app_init(uint16_t image_crc, const uint8_t *bank, bool usb); /* usb = false: on battery, no USB at all */
+void usb_app_stop(void);               /* USB power is gone: off until the next reset */
+bool usb_app_host_seen(void);          /* a host has sent a request since start (a charger never does) */
 void usb_app_task(void);               /* main loop: device stack, one keyboard/consumer report, vendor replies */
 /* A key was pressed: while suspended with remote wakeup armed, signal RESUME (usb.md 10). */
 void usb_app_key_pressed(void);

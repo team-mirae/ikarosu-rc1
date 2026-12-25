@@ -20,6 +20,10 @@
 #define TOPRE_BANK_NAME    0x0020u /* the first of five 32-byte names, ASCII, 0-padded: the device name */
 #define TOPRE_BLOCK_LEN    32u
 
+/* Topre's eco setting (power.md 7.1, 7.2; bank 0x00E0 level, 0x00E1 Lv4 minutes): seconds without a key before a
+ * connected keyboard on battery powers off; 0 = eco off, never. Lv2's 30 minutes without a valid bank. */
+uint32_t topre_eco_seconds(const uint8_t *bank);
+
 /* Valid when the CRC matches; nothing else is checked. */
 bool topre_bank_valid(const uint8_t *bank);
 /* A0.12's choice (flash-layout.md "Which bank A0.12 loads"), without its repair writes: both valid -> B if

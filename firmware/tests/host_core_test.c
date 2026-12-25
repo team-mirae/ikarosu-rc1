@@ -55,6 +55,12 @@ void vendor_hook_live_block(uint8_t n, uint8_t out[RAM_BLOCK_LIVE_LEN])
         out[i] = (uint8_t)(0xA0u + i);
     }
 }
+void vendor_hook_power(uint8_t out[RAM_BLOCK_POWER_LEN])
+{
+    for (unsigned i = 0; i < RAM_BLOCK_POWER_LEN; i++) {
+        out[i] = (uint8_t)(i ? 0x40u + i : 1u);
+    }
+}
 bool vendor_hook_e0_arm(void)
 {
     g_arm_calls++;
@@ -250,6 +256,13 @@ static void test_vendor(void)
     g_live_n = 999;
     req((const uint8_t[]){0xAA, 0xAA, 0xC3, 0x00, 0x01, 128}, 6, r);
     CHECK(g_live_n == 999, "C3 128 is not a key block");
+    req((const uint8_t[]){0xAA, 0xAA, 0xC3, 0x00, 0x01, 200}, 6, r);
+    CHECK(starts(r, (const uint8_t[]){0x55, 0x55, 0xC3, 0x00, 0x00, 0x10, 0x01, 0x41}, 8) && r[21] == 0x4F &&
+              zero(r, 22, 64),
+          "C3 200: power status, 16 bytes");
+    req((const uint8_t[]){0xAA, 0xAA, 0xC3, 0x00, 0x01, 159}, 6, r);
+    CHECK(starts(r, (const uint8_t[]){0x55, 0x55, 0xC3, 0x00, 0x00, 0x01, 0x43}, 7) && zero(r, 7, 64),
+          "C3 159: battery level");
 
     /* Refusals: C2 (block 191 above all), C0, C4, C5, A commands, E1-E3, 77 */
     const uint8_t refused[] = {0xC0, 0xC2, 0xC4, 0xC5, 0xA0, 0xA1, 0xA7, 0xE1, 0xE2, 0xE3, 0x77, 0x00, 0xFF};

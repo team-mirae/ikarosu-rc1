@@ -6,8 +6,6 @@
  */
 #include "gauge.h"
 
-#include <stdbool.h>
-
 #include "gauge_io.h"
 
 /* I2C register offsets (RM0394) */
@@ -39,6 +37,8 @@
 #define GAUGE_SADD     (0x36u << 1) /* SADD[7:1] = the 7-bit address */
 #define GAUGE_STATUS   0x00u
 #define GAUGE_REPSOC   0x06u
+#define GAUGE_TEMP     0x08u
+#define GAUGE_CURRENT  0x0Au
 #define GAUGE_FSTAT    0x3Du
 #define STATUS_POR     (1u << 1)
 #define FSTAT_DNR      (1u << 0)
@@ -139,4 +139,19 @@ uint8_t gauge_level(void)
     }
     unsigned level = (v >> 8) + 1u; /* 4.5: A0.12's formula */
     return (uint8_t)(level > 100u ? 100u : level);
+}
+
+void gauge_sample(gauge_sample_t *s)
+{
+    uint16_t current, temp;
+    s->valid = false;
+    s->current = 0;
+    s->temp = 0;
+    s->level = gauge_level();
+    if (s->level == 0u || !read16(GAUGE_CURRENT, &current) || !read16(GAUGE_TEMP, &temp)) {
+        return;
+    }
+    s->current = (int16_t)current;
+    s->temp = (int8_t)(temp >> 8);
+    s->valid = true;
 }

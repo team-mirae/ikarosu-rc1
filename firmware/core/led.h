@@ -67,6 +67,9 @@ void led_ctl_init(led_ctl_t *c, led_state_t state, uint32_t now);
 void led_ctl_flash(led_ctl_t *c, uint8_t rgb, uint32_t now);
 /* The slot check (indicators.md 5 row 6): slot 0-3 = Bluetooth, 4 = USB, anything else shows nothing. */
 void led_ctl_slot(led_ctl_t *c, uint8_t slot, uint32_t now);
+/* Power-off by the button (row 13, without the fade): yellow for LED_POWER_OFF_MS. */
+#define LED_POWER_OFF_MS 1500u
+void led_ctl_power_off(led_ctl_t *c, uint32_t now);
 /* Channels lit now. `now` must not be earlier than the last led_ctl_flash(). */
 uint8_t led_ctl_update(led_ctl_t *c, led_state_t want, uint32_t ansi_entries, uint32_t now);
 /* A pattern or flash is running (dark phases included): the LED supply must be on. */

@@ -221,6 +221,25 @@ static void test_gauge(void)
         CHECK(gauge_level() == 100, "%s: the next press works", E[i].what);
     }
     CHECK(led_battery_colour(0) == 0, "no level: no colour");
+
+    /* charging's sample: Current and Temp too */
+    gauge_sample_t s;
+    model(0, 0, 0x3280, OK_BUS);
+    m.reg[0x0A] = 0xFFF0;
+    m.reg[0x08] = 0x1821;
+    gauge_sample(&s);
+    CHECK(s.valid && s.level == 51 && s.current == -16 && s.temp == 24, "level, -16, 24 C");
+    CHECK(m.writes == 0 && m.n_order == 5 && m.order[3] == 0x0A && m.order[4] == 0x08, "read only, in order");
+    m.reg[0x08] = 0xFB80;
+    m.reg[0x0A] = 0x0400;
+    gauge_sample(&s);
+    CHECK(s.valid && s.temp == -5 && s.current == 1024, "below zero");
+    model(0x0002, 0, 0x3280, OK_BUS);
+    gauge_sample(&s);
+    CHECK(!s.valid, "a reset gauge gives no sample");
+    model(0, 0, 0x3280, HELD);
+    gauge_sample(&s);
+    CHECK(!s.valid && s.level == 0, "nor does a dead bus");
 }
 
 /* ---- indicators.md 7, "ikarosu-rc1 battery check" ---------------------------------------------------------------- */

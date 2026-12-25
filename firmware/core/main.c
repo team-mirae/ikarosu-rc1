@@ -1,29 +1,30 @@
 /*
- * ikarosu-rc1 0.6.1, "Bluetooth on USB power" (firmware/README.md): a super-loop, no RTOS.
+ * ikarosu-rc1 0.7.0, "battery" (firmware/README.md): a super-loop, no RTOS.
  *
- * On USB power (PC6 low): power-up rail sequence, 80 MHz in voltage range 1, USB with A0.12's descriptors (NKRO
- * build: interface 1 offset 31 = 02), the EC scan (one pass every 2 ms in TIM7's interrupt), calibration and edge
- * confirmation per pass, the keymap (the Vial store in page 99, else the default keymap of keys.md 4.0),
- * boot/NKRO/consumer reports, ANSI mode (core/keys.c, ansi.md), remote wakeup, Vial on interface 4 (no unlock
- * gate), the vendor channel
- * (01, 02, C1, C3 incl. live key blocks 0-127, E0; everything else refused), the LED pattern, the battery key
- * (a read-only gauge read on I2C2, then a 1 s flash; core/gauge.c), Bluetooth (core/bt_radio.c: off until its first
- * key, and only while USB power is there), and the safety net:
- *   - USB not configured within 20 s of start  -> hand off to Topre's updater (E0 record, reset); the 20 s count
- *                                                  only while USB is the output, and Bluetooth always falls back to it;
- *   - any fault or unexpected interrupt         -> the same (platform/startup.c);
- *   - the previous reset was the IWDG's         -> the same, at once;
- *   - USB power gone for 100 ms                 -> a pending Vial save is written, then reset (we come back in
- *                                                  battery mode).
- * On battery (PC6 high): LED off, rails in their power-down state, MSI 4 MHz, sleep (WFI) between 10 ms ticks;
- * when USB power appears, reset so we come back in USB mode.
+ * Start: on battery (PC6 high) the keyboard is off (platform/power.c, STOP2) until the power button is pressed; with
+ * USB power, or after the button, the power-up rail sequence and 80 MHz in voltage range 1. Then the EC scan (one pass
+ * every 2 ms in TIM7's interrupt), calibration and edge confirmation per pass, the keymap (the Vial store in page 99,
+ * else the defaults), ANSI mode, the battery key, and Bluetooth (core/bt_radio.c). With USB power also USB with A0.12's
+ * descriptors, Vial, the vendor channel, remote wakeup, and charging (core/charger.c).
+ *
+ * USB unplugged for 100 ms: with Bluetooth as the output USB is switched off and typing goes on; with USB as the
+ * output the keyboard powers off. USB plugged in: a reset into USB mode, which reconnects Bluetooth if it was in use.
+ * Every power-off is a reset too (it starts "off" as above).
+ *
+ * Safety net (all of it ends in Topre's updater, where stock can be put back):
+ *   - a USB host talks to us but does not configure us within 20 s (a charger never talks, so it does not count);
+ *   - any fault or unexpected interrupt (platform/startup.c);
+ *   - the previous reset was the IWDG's (except its regular one while off, platform/power.c);
+ *   - the power button held for 10 s with USB power.
  *
  * SPDX-License-Identifier: MIT
  */
 #include <stdint.h>
 
 #include "bt_radio.h"
+#include "button.h"
 #include "calib.h"
+#include "charger.h"
 #include "cpu.h"
 #include "crc16.h"
 #include "gauge.h"
@@ -31,6 +32,7 @@
 #include "keys.h"
 #include "led.h"
 #include "platform.h"
+#include "power_status.h"
 #include "stm32l433_regs.h"
 #include "topre.h"
 #include "usb_app.h"
@@ -42,6 +44,16 @@
 #define USB_CONFIGURE_DEADLINE_MS 20000u
 #define POWER_DEBOUNCE_MS         100u
 #define BOOT_SAMPLE_MS            20u
+#define GAUGE_USB_MS              1000u  /* the charger needs a reading a second */
+#define GAUGE_BATTERY_MS          60000u
+#define NAP_AFTER_MS              3000u  /* no key for this long: naps between scans (battery only) */
+#define OFF_FLUSH_MS              200u   /* before a silent power-off: the module's last frames go out */
+
+static bool s_battery;          /* running without USB power */
+static uint32_t s_activity;     /* the last key, button or new link */
+static bool s_key_pressed;
+static gauge_sample_t s_gauge;
+static uint32_t s_eco_s;
 
 /* Found in the image by a dump or a hex editor: which build this is. */
 __attribute__((section(".rodata.rc1_identity"), used)) const char rc1_identity[] =
@@ -66,49 +78,65 @@ static bool usb_power_at_boot(void)
 static void key_edge(uint8_t key, bool pressed)
 {
     keys_edge(key, pressed);
-    if (pressed && !radio_is_output()) {
-        usb_app_key_pressed(); /* typing over Bluetooth does not wake the USB host */
+    s_activity = millis();
+    if (pressed) {
+        s_key_pressed = true;
+        if (!radio_is_output()) {
+            usb_app_key_pressed(); /* typing over Bluetooth does not wake the USB host */
+        }
     }
 }
 
-__attribute__((noreturn)) static void battery_idle(void)
+void power_status(uint8_t out[16])
 {
-    board_led(0, false);
-    board_power_down_state();
-    systick_start(clock_hclk(), 10u);
-    uint32_t usb_since = 0;
-    bool usb_seen = false;
-    for (;;) {
-        iwdg_feed();
-        if (board_usb_power()) {
-            if (!usb_seen) {
-                usb_seen = true;
-                usb_since = millis();
-            } else if ((uint32_t)(millis() - usb_since) >= POWER_DEBOUNCE_MS) {
-                cpu_system_reset(); /* plugged in: start again in USB mode */
-            }
-        } else {
-            usb_seen = false;
-        }
-        cpu_wfi();
-    }
+    uint32_t min = charger_minutes(), eco = s_eco_s / 60u;
+    out[0] = 1u;
+    out[1] = (uint8_t)((s_battery ? 0u : 1u) | (s_gauge.valid ? 2u : 0u) | (charger_io_enabled() ? 4u : 0u) |
+                       (charger_io_is_fast() ? 8u : 0u));
+    out[2] = (uint8_t)charger_state();
+    out[3] = s_gauge.level;
+    out[4] = (uint8_t)((uint16_t)s_gauge.current >> 8);
+    out[5] = (uint8_t)s_gauge.current;
+    out[6] = (uint8_t)s_gauge.temp;
+    out[7] = (uint8_t)charger_why();
+    out[8] = (uint8_t)(min >> 8);
+    out[9] = (uint8_t)min;
+    out[10] = radio_slot();
+    out[11] = (uint8_t)radio_failures();
+    out[12] = (uint8_t)(eco >> 8);
+    out[13] = (uint8_t)eco;
+    out[14] = radio_last_slot();
+    out[15] = 0u;
+}
+
+/* Through a reset: we come back in power_off_wait(), or in USB mode if the cable is there by then. */
+__attribute__((noreturn)) static void power_off(void)
+{
+    radio_shutdown(); /* the battery would go on feeding a connected module */
+    usb_app_vial_save_now();
+    power_save_slot(radio_last_slot(), false);
+    cpu_system_reset();
 }
 
 int main(void)
 {
-    /* MSI 4 MHz from startup. Watchdog first: everything after this runs under it. */
-    iwdg_start();
+    /* MSI 4 MHz from startup. */
     bool iwdg_reset = reset_was_iwdg();
+    if (power_was_off()) {
+        iwdg_reset = false; /* the 32 s wake-up from "off", not a hang */
+    }
     board_gpio_init();
     systick_start(clock_hclk(), 1u);
     cpu_irq_enable();
-
     if (iwdg_reset) {
+        iwdg_start();
         handoff_emergency(); /* the last run hung: let the updater take over */
     }
-    if (!usb_power_at_boot()) {
-        battery_idle();
+    s_battery = !usb_power_at_boot();
+    if (s_battery) {
+        power_off_wait(); /* returns when the power button is pressed */
     }
+    iwdg_start(); /* everything after this runs under it */
 
     board_power_up();
     clock_to_80mhz();
@@ -125,35 +153,57 @@ int main(void)
 #else
     (void)keymap_reset_defaults();
 #endif
-    usb_app_init(image_crc, bank);
+    usb_app_init(image_crc, bank, !s_battery);
     topre_load_calibration((const uint8_t *)(uintptr_t)IDENTITY_ADDR, bank);
+    s_eco_s = topre_eco_seconds(bank);
     keys_init();
-    bool scanning = scan_start(); /* also starts the cycle counter the gauge's timeout uses */
+    charger_init();
+    bool scanning = scan_start(); /* also starts the cycle counter the gauge and the radio use */
     board_gauge_bus();
     gauge_init();
-    uint32_t battery_seen = 0, links_seen = 0;
     radio_init(bank ? &bank[TOPRE_BANK_NAME] : NULL);
-    uint32_t usb_since = 0; /* USB has been the output since */
+    radio_set_usb_power(!s_battery);
+    bool resume;
+    uint8_t saved_slot = power_saved_slot(&resume);
+    radio_set_last_slot(saved_slot);
+    power_save_slot(saved_slot, false); /* "resume" counts once */
+    if (s_battery || resume) {
+        radio_reconnect(millis());
+    }
+    button_init(millis());
+
     uint16_t raw[MATRIX_CELLS];
     uint32_t pass_seen = 0;
-    bool led_enabled = false;
-
+    bool fresh_pass = false, led_enabled = false;
+    uint32_t battery_seen = 0, links_seen = 0;
+    uint32_t usb_since = 0;  /* a host has been waiting for us on USB since */
+    uint32_t power_t0 = 0;   /* PC6 has disagreed with s_battery since */
+    bool power_change = false;
+    uint32_t gauge_t0 = millis() - GAUGE_BATTERY_MS; /* read at once */
+    bool off_pending = false;
+    uint32_t off_t0 = 0, off_ms = 0;
     led_ctl_t led;
-    led_ctl_init(&led, LED_WAIT_HOST, millis());
-    uint32_t unplug_since = 0;
-    bool unplugged = false;
+    led_ctl_init(&led, LED_OFF, millis());
+    s_activity = millis();
 
     for (;;) {
         iwdg_feed();
+        s_key_pressed = false;
         if (scanning && scan_take(raw, &pass_seen)) {
             /* every key, in key-index order, at the pass's time (learner steps every 4 ms of it); edges go to the
              * key engine and the queue */
             calib_pass(raw, pass_seen * SCAN_PASS_MS, key_edge);
+            fresh_pass = true;
         }
         usb_app_task();
         uint32_t now = millis();
+        bool usb_power = board_usb_power();
 
+        /* ---- output (USB or Bluetooth) ---- */
         uint16_t out_key = keys_take_output_key();
+        if (s_key_pressed && radio_is_idle() && !off_pending) {
+            radio_reconnect(now); /* power.md 7.3: any key reconnects */
+        }
         if (out_key && !handoff_pending()) {
             radio_function(out_key, now); /* KC_BT_SLOT is the LED's, below */
         }
@@ -161,28 +211,98 @@ int main(void)
             radio_function(KC_USB, now); /* the updater does not know the module: leave it idle */
         }
         radio_task(now);
-        if (radio_is_output()) {
-            usb_since = now;
+        if (radio_last_slot() != saved_slot) {
+            saved_slot = radio_last_slot();
+            power_save_slot(saved_slot, false);
         }
 
+        /* ---- safety net ---- */
+        if (radio_is_output() || s_battery || !usb_app_host_seen()) {
+            usb_since = now;
+        }
         if (!usb_app_configured_once() && (uint32_t)(now - usb_since) >= USB_CONFIGURE_DEADLINE_MS &&
             !handoff_pending()) {
             handoff_emergency();
         }
-        if (!board_usb_power()) {
-            if (!unplugged) {
-                unplugged = true;
-                unplug_since = now;
-            } else if ((uint32_t)(now - unplug_since) >= POWER_DEBOUNCE_MS) {
-                radio_shutdown();        /* the battery would go on feeding a connected module */
-                usb_app_vial_save_now(); /* on battery now: an edit from the last 500 ms is not lost */
-                cpu_system_reset();
-            }
-        } else {
-            unplugged = false;
-        }
         handoff_poll(now);
 
+        /* ---- USB power comes and goes ---- */
+        if (usb_power != s_battery) {
+            power_change = false;
+        } else if (!power_change) {
+            power_change = true;
+            power_t0 = now;
+        } else if ((uint32_t)(now - power_t0) >= POWER_DEBOUNCE_MS && !handoff_pending()) {
+            power_change = false;
+            if (s_battery) { /* plugged in */
+                bool again = !radio_is_idle();
+                radio_shutdown();
+                power_save_slot(radio_last_slot(), again);
+                cpu_system_reset();
+            }
+            usb_app_vial_save_now(); /* an edit from the last 500 ms is not lost */
+            if (!radio_is_output()) {
+                power_off(); /* it was typing over USB (power.md 5.4) */
+            }
+            usb_app_stop();
+            s_battery = true;
+            radio_set_usb_power(false);
+            s_activity = now;
+        }
+
+        /* ---- gauge and charging ---- */
+        charger_task(usb_power && !s_battery && !handoff_pending(), now);
+        if ((uint32_t)(now - gauge_t0) >= (s_battery ? GAUGE_BATTERY_MS : GAUGE_USB_MS)) {
+            gauge_t0 = now;
+            gauge_sample(&s_gauge);
+            now = millis();
+            if (usb_power && !s_battery && !handoff_pending()) {
+                charger_sample(&s_gauge, now);
+            }
+            if (s_gauge.valid) { /* bluetooth.md 5.6 */
+                radio_battery(charger_state() == CHARGER_FULL ? 100u : s_gauge.level);
+            }
+        }
+
+        /* ---- power button and automatic power-off ---- */
+        switch (button_update(board_button(), now)) {
+        case BUTTON_SHORT:
+            s_activity = now;
+            if (radio_is_idle()) {
+                radio_reconnect(now);
+            } else {
+                led_ctl_slot(&led, radio_slot(), now);
+            }
+            break;
+        case BUTTON_HELD_2S:
+            if (s_battery) {
+                led_ctl_power_off(&led, now);
+                off_pending = true;
+                off_t0 = now;
+                off_ms = LED_POWER_OFF_MS;
+            }
+            break;
+        case BUTTON_HELD_10S:
+            if (!s_battery) {
+                handoff_emergency(); /* the way back to stock that needs no USB host */
+            }
+            break;
+        default:
+            break;
+        }
+        bool went_idle = radio_take_idle_event();
+        if (s_battery && !off_pending &&
+            ((went_idle && (s_eco_s || radio_last_slot() == RADIO_SLOT_NONE)) ||
+             (s_eco_s && (uint32_t)(now - s_activity) >= s_eco_s * 1000u))) {
+            off_pending = true;
+            off_t0 = now;
+            off_ms = OFF_FLUSH_MS;
+        }
+        if (off_pending && (uint32_t)(now - off_t0) >= off_ms) {
+            power_off();
+        }
+
+        /* ---- LED ---- */
         /* indicators.md 5.1: every press reads the gauge again; nothing is shown (or read) during a hand-off or
          * suspend. A read that fails leaves the LED as it is. */
         usb_link_t link = usb_app_link();
@@ -200,16 +320,17 @@ int main(void)
             links_seen = radio_connections();
             radio_battery(gauge_level());
             now = millis();
+            s_activity = now;
         }
         if (out_key == KC_BT_SLOT) {
             led_ctl_slot(&led, radio_slot(), now);
         }
 
-        /* indicators.md 5: nothing shown once configured, except ANSI mode's cyan blink (ansi.md 8) and the battery
-         * flash */
+        /* indicators.md 5: nothing shown once configured, except ANSI mode's cyan blink (ansi.md 8) and the flashes.
+         * Magenta only when a host is there: on a charger nothing is waiting for us. */
         led_state_t want = radio_is_output()
                                ? led_choose_radio(handoff_pending(), radio_led(), keys_ansi())
-                               : led_choose(handoff_pending(), link == USB_LINK_NOT_CONFIGURED,
+                               : led_choose(handoff_pending(), link == USB_LINK_NOT_CONFIGURED && usb_app_host_seen(),
                                             link == USB_LINK_SUSPENDED, keys_ansi());
         uint8_t rgb = led_ctl_update(&led, want, keys_ansi_entries(), now);
         bool lit = led_ctl_active(&led);
@@ -223,6 +344,13 @@ int main(void)
             board_led(rgb, lit);
         }
 
-        cpu_wfi(); /* TIM7 (125 us), SysTick (1 ms) or USB wakes us */
+        /* power.md 6.2: on battery with nothing to do, 20 ms of sleep, then one look at every key. */
+        if (s_battery && scanning && fresh_pass && !off_pending && !lit && !power_change &&
+            (uint32_t)(now - s_activity) >= NAP_AFTER_MS && calib_quiet() && radio_quiet() && !button_busy()) {
+            fresh_pass = false;
+            power_nap();
+        } else {
+            cpu_wfi(); /* TIM7 (125 us), SysTick (1 ms) or USB wakes us */
+        }
     }
 }

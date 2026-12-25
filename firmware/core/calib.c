@@ -233,3 +233,13 @@ void calib_c3_block(uint8_t n, uint8_t out[24])
         put_be16(&out[8u + 2u * i], C3_CONST[i]);
     }
 }
+
+bool calib_quiet(void)
+{
+    for (unsigned key = 0; key < KEY_COUNT; key++) {
+        if (s_key[key].state || s_key[key].decided || s_key[key].run) {
+            return false;
+        }
+    }
+    return true;
+}

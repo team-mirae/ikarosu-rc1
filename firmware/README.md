@@ -1,4 +1,4 @@
-# ikarosu-rc1 firmware: 0.6.1, Bluetooth on USB power
+# ikarosu-rc1 firmware: 0.7.0, charging and battery operation
 
 Clean-room firmware for the REALFORCE RC1 JIS (`C1HJ`, STM32L433RC), written only from `docs/spec/` (see
 [REENGINEER.md](../REENGINEER.md)). 0.3.0 builds on 0.2.0, which types on our RC1 (`docs/hardware-log.md`). It keeps
@@ -7,8 +7,8 @@ safety net, scan and calibration, NKRO) and adds **Vial** (feature 2): a fifth i
 no unlock gate, and the keymap stored in flash and used for typing. 0.4.0 adds **ANSI compatibility mode**
 (feature 4, `ansi.md`): Fn + right Shift makes a US-layout host type the JIS keycaps' symbols. 0.5.0 adds the
 **battery check** (feature 5, first slice): Fn + F10 shows the level on the LED for 1 s. 0.6.0 adds
-**Bluetooth** (second slice): four slots, pairing, keyboard and media keys, **only while the keyboard has USB power**.
-Charging and running on battery are not in it. 0.3.3 keeps 0.3.2's feel on purpose (calibration.md "ikarosu-rc1 feel"): the rest and span learners now run once per
+**Bluetooth** (second slice): four slots, pairing, keyboard and media keys. 0.7.0 adds **charging** and **running on battery**
+(third slice): power button, idle sleep, automatic power-off. 0.3.3 keeps 0.3.2's feel on purpose (calibration.md "ikarosu-rc1 feel"): the rest and span learners now run once per
 4 ms learner step, as A0.12's, instead of on every 2 ms sample (0.3.2's bug), and the earlier actuation that bug gave
 is back as a named actuation bias (B = 42 per mille of the span).
 
@@ -24,10 +24,9 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
 - **Clocks**: MSI 4 MHz feeds the PLL, giving SYSCLK 80 MHz in **voltage range 1** with 4 wait states. A0.12
   runs 80 MHz in range 2, which is out of spec. USB runs from HSI48, trimmed by the CRS against USB SOF. ADC1
   runs from SYSCLK.
-- **Power**: if PC6 reads low (USB power), the image runs the power-up rail sequence, then switches to 80 MHz
-  and starts USB and the scan. If PC6 reads high (battery), the rails stay in their power-down state, the LED stays
-  off, and the CPU sleeps at 4 MHz. When USB power appears, the image resets and comes back in USB mode. When USB
-  power is gone for 100 ms, it resets and comes back in battery mode.
+- **Power**: with USB power (PC6 low), or after a press of the power button, the image runs the power-up rail sequence,
+  switches to 80 MHz and starts the scan, plus USB when USB power is there. On battery it starts "off": rails in their
+  power-down state, STOP2. Powering off and plugging in are both a reset.
 - **EC scan** (`ec-scan.md`): TIM7 at 8 kHz, one sense-channel slot per interrupt, so one pass of 16 slots every
   **2.000 ms, never faster** (calibration.md F1; A0.12 takes 4 ms). Each populated cell: select the channel,
   strobe its drive line, settle 1 us, one ADC1 conversion on PC3. The status LED's red and blue channels are
@@ -55,15 +54,31 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   Shift + a symbol key is translated by ansi.md 5.2's fixed table (kept, lifted or empty), with left Shift derived
   (hidden while a lifted key is live) and the lifted key ended by the next press. Not translated under Ctrl, Alt
   or GUI. Off at every start; survives suspend, bus reset and protocol changes. Same reports in NKRO and boot.
+- **Charging** (`power.md` 9, `core/charger.c`): A0.12's state machine on PC9 (enable) and PC7 (current), from one gauge
+  reading a second. Starts only at 10-35 °C, stops above 39 °C, at 4 °C and below, and when full (below 1.6 mA);
+  charges again at 97 %. Stricter than A0.12: no charging without a valid gauge reading (three misses stop it), and it
+  stops until USB is unplugged after 4 hours or when the current ends before the battery is full. **The pin roles come
+  from static analysis and have not been measured on the board**; `ikarosu-rc1 battery` shows current and temperature
+  over USB (`C3` block 200, `core/power_status.h`).
+- **On battery** (`power.md` 5-8, `platform/power.c`, `core/button.c`):
+  - **Unplug** while typing over Bluetooth: it goes on, USB is switched off. Unplug while typing over USB: it powers off.
+  - **Plug in**: a reset into USB mode; Bluetooth, if it was in use, reconnects by itself after a few seconds.
+  - **Power button**: off, a press turns it on and connects to the last Bluetooth slot (none known: slot 1, asked first
+    whether it is bonded). On, a short press shows the output, or reconnects when idle; held for 2 s on battery it
+    shows yellow for 1.5 s and powers off.
+  - **Automatic power-off** from Topre's stored eco setting (15, 30 or 45 minutes, a custom time, or never). Without a
+    link for 60 s it powers off too; with eco off it stays on, the module idle, and any key reconnects.
+  - **Idle**: after 3 s without a key it sleeps in 20 ms steps with the sensing supply off and looks at every key in
+    between, so the first key after a pause may take about 25 ms longer.
+  - **Off** is STOP2 with the rails down; the watchdog still resets it every 32 s, so plugging in always wakes it. The last slot is kept in an RTC backup register, not in flash.
 - **Battery check** (`power.md` 4.5, `indicators.md` 5.1, `core/gauge.c`): `0x7E0A` (Vial "Battery"; default layer 1
   index 120, so Fn + F10) reads the fuel gauge (I2C2, PB13/PB14, address 0x36) at each press and flashes one solid
   colour for 1000 ms: green from 70 %, yellow from 30 %, red below. The gauge is only read, never written, and only
-  on a press. Gauge reset, not ready or not answering (2 ms limit): nothing is shown. Works on USB power only, like
-  the keys. It does not change the charging pins: **the battery most likely does not charge under this firmware**
-  (`power.md` open question 12).
+  on a press. Gauge reset, not ready or not answering (2 ms limit): nothing is shown. Works on USB power
+  and on battery.
 - **Bluetooth** (`bluetooth.md`, `core/bt_radio.c`, `platform/bt.c`): the module on SPI1 (312.5 kHz, mode 3) stays off
-  until the first Bluetooth key. Every start is on USB, and nothing about Bluetooth is written to flash (the module
-  keeps its own pairings).
+  until the first Bluetooth key on USB power. Nothing about Bluetooth is written to flash (the module keeps its own
+  pairings).
   - **Fn + 1-4** (`7E02`-`7E05`): connect to that slot if the module says it is bonded, else pair on it. **Fn + P**
     (`7E06`) then Fn + 1-4: pair on that slot, replacing what it holds. **Fn + Esc** (`7E07`): cancel, back to the last
     output. **Fn + Delete** (`7E08`), only in pairing mode: delete **all** pairings. **Fn + F9** (`7E09`): show the
@@ -71,10 +86,11 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   - From the moment a slot is chosen USB sees every key released, and keys go to the module only. While it waits
     for a host they serve to type a pairing code (0.6.1; 0.6.0 dropped them). Once connected the 8-byte boot report (six keys) and the media keys go out, one frame per ms. Typing over Bluetooth does not wake a
     sleeping USB host.
-  - **It always falls back to USB**: 180 s in pairing mode, 60 s of waiting (from the last key typed) or connecting (a lost link reconnects by
-    itself for 60 s), a module that does not start (three tries) or keeps READY low for 1 s.
-  - The battery level goes to the host at every new link and when the battery key is pressed. No polling.
-  - Unplugging USB sends the module to idle and resets into the battery state: the keyboard is off until replugged.
+  - **With USB power it always falls back to USB**: 180 s in pairing mode, 60 s of waiting (from the last key typed) or connecting (a lost link reconnects by
+    itself for 60 s), a module that does not start (three tries) or keeps READY low for 1 s. On battery the same cases
+    end as under "On battery".
+  - The battery level goes to the host at every new link and when it changes (read once a second on USB power, once a
+    minute on battery); 100 when charging has finished.
 - **USB**: `0853:031A`, "Topre" / "REALFORCE C1H". Interfaces 0-3 match A0.12 except one byte: with NKRO
   (feature 1, the default build) interface 1's report descriptor offset 31 is `02` (`usb.md` 5). Vial (feature 2,
   the default build) appends interface 4 and the serial-number string `vial:f64c2b3c`:
@@ -104,7 +120,7 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   word and resets. **The keymap the keys use is the stored one.**
 - **Vendor channel** (interface 2, `vendor-protocol.md` v1 set):
   - `01` session.
-  - `02`: model plus the Topre version A0.0A (`0A 00 00 0A`). The model is identity bytes 0-7 when bytes 0-2 are
+  - `02`: model plus the Topre version A0.0B (`0A 00 00 0B`). The model is identity bytes 0-7 when bytes 0-2 are
     `C1H`, else `C1HJ0000` (A0.12's rule).
   - `C1` ROM blocks 0-255: every block from Topre's pages exactly as `flash-layout.md` "ROM blocks" maps them
     (identity page for blocks 0-3 and 55, the settings bank for the settings blocks, the small journal's start-up
@@ -120,13 +136,12 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   and resets, and Topre's updater starts. If the record does not verify, E0 is refused and the image carries on.
 - **Safety net**: each of the following hands off to the updater (the same E0 path, without a host asking) so
   the stock firmware can be put back:
-  - The host has not configured the device within 20 s of start (0.6.0: 20 s with USB as the output, so typing over
-    Bluetooth from a charger works; Bluetooth falls back to USB by itself, which starts the 20 s).
-  - A fault or unexpected interrupt happens.
+  - A USB host talks to the keyboard but does not configure it within 20 s, with USB as the output. A charger never
+    talks, so plugging into one no longer ends in the updater (it did up to 0.6.1).
+  - **The power button held for 10 s with USB power** (0.7.0): the way back that does not depend on USB working.
+  - A fault or unexpected interrupt happens, also on battery: the keyboard then looks dead until it is plugged into a
+    computer and `ikarosu-rc1 flash` is run.
   - The previous reset was the watchdog's (IWDG, 4 s, fed from the main loop).
-
-  Side effect: plugged into a charger with no host, the keyboard lands in updater mode after 20 s. That is
-  intended, and REALFORCE CONNECT or `openrealforce` puts stock back.
 - **Structure**: a bare super-loop with no RTOS. The scan runs in TIM7's interrupt; the main loop takes each
   finished pass, runs the calibration, the key engine and the report queue, and TinyUSB (`tud_task`); the CPU
   sleeps (WFI) between interrupts. FreeRTOS-Kernel is a submodule, kept for parity with ikarosu, but this image
@@ -136,16 +151,17 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
 
 | State | Pattern |
 |---|---|
-| USB power, waiting for the host to configure us | magenta (red + blue), 250 ms on / 250 ms off |
+| USB power, waiting for the host to configure us (0.7.0: only once a host has talked to us, not on a charger) | magenta (red + blue), 250 ms on / 250 ms off |
 | Configured by the host (0.3.1 and later) | off: no running heartbeat (indicators.md 5; 0.2.0 and 0.3.0 blinked green-blue-blue every 2 s) |
 | E0 accepted, hand-off pending (and during the emergency hand-off) | solid white |
+| Power-off by the button, on battery (0.7.0) | solid yellow for 1.5 s |
 | Battery check (0.5.0; covers everything but the hand-off) | solid green (≥ 70 %), yellow (30-69 %) or red (< 30 %) for 1 s |
 | Slot check, Fn + F9 (0.6.0) | Bluetooth slot n: n blue blinks, 250/250 ms; USB: green for 2.2 s |
 | Pairing mode (0.6.0) | blue, 1.5 s on / 1.5 s off |
 | Waiting for a new host on slot n (0.6.0) | n blue blinks of 500/500 ms, then 1.5 s off, repeated |
 | Connecting to slot n (0.6.0) | n fast blue blinks of 100/100 ms, then 0.3 s off, repeated; off once connected |
 | ANSI mode on (0.4.0, lowest priority; any pattern above replaces it) | cyan (green + blue), 1 s on / 1 s off, restarting at each entry and after resume |
-| USB suspended, or on battery | off |
+| USB suspended with USB as the output, or powered off | off |
 
 Waiting for the host (magenta 2 Hz) cannot be mistaken for stock A0.12, which never blinks magenta. Once configured
 the LED is fully off, as in stock use, unless ANSI mode is on: a mode that changes what the keys type shows cyan.
@@ -160,11 +176,11 @@ python3 firmware/tests/run_tests.py
 Output in `firmware/build/`:
 
 - `ikarosu-rc1.elf`, `.bin` and `.map`.
-- `ikarosu-rc1-0.6.1-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
-  tag `C1HJ####` and version `0A 00 00 0A` (A0.0A). It also prints the E1 payload.
+- `ikarosu-rc1-0.7.0-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
+  tag `C1HJ####` and version `0A 00 00 0B` (A0.0B). It also prints the E1 payload.
 
-The build prints the flash and RAM it uses. 0.6.1 (Vial and NKRO, the default): **flash 29,392 of 131,072 bytes
-(22.4 %), RAM 9,212 of 65,536 bytes static** (.data 40, .bss 9,172), main stack 56,324 bytes with a 4,096 reserve.
+The build prints the flash and RAM it uses. 0.7.0 (Vial and NKRO, the default): **flash 32,832 of 131,072 bytes
+(25.0 %), RAM 9,264 of 65,536 bytes static** (.data 40, .bss 9,224), main stack 56,272 bytes with a 4,096 reserve.
 `RC1_VIAL=0`: flash 20,364 (0.3.0 figure), RAM 6,332. The embedded definition is 588 bytes of LZMA (1,678 bytes of JSON), keyboard
 ID `07c0b99d0fde61ac`. The version string inside the image is
 `ikarosu-rc1|C1HJ|vial|<VERSION>-<commit>` (`typing` when `RC1_VIAL=0`). Override the Topre version with
@@ -179,7 +195,7 @@ Submodules (same commits as ikarosu): `third_party/tinyusb` at `dae3f9a366bfcddb
 
 ## Tests
 
-`tests/run_tests.py` runs nine groups of checks (0.6.1: 168 + 148 + 273 + 131 + 104 + 102 C checks plus the Python checks, all
+`tests/run_tests.py` runs ten groups of checks (0.7.0: 170 + 153 + 273 + 131 + 109 + 59 + 123 C checks plus the Python checks, all
 passing):
 
 1. **Host core tests** (`tests/host_core_test.c`): the vendor replies (01, 02 with the Topre version, C1 model
@@ -214,26 +230,28 @@ passing):
 6. **Host radio tests** (`tests/host_radio_test.c`, with `tests/bt_io.h` as a model of the module): bring-up and its
    failures, bluetooth.md 9's frames, pairing, connecting, reconnecting, every fallback to USB, the shutdown, what USB
    and the radio each see when the output changes, and the LED patterns.
-7. **Vial definition**: the generator's output decompresses to `vial/vial.json`, the size matches
+7. **Host power tests** (`tests/host_power_test.c`): every limit of the charger, the power button's presses and holds, and
+   Topre's eco setting.
+8. **Vial definition**: the generator's output decompresses to `vial/vial.json`, the size matches
    `VIAL_DEFINITION_SIZE`, the keyboard ID is the first 8 bytes of the compact JSON's MD5, matrix 8 x 16, the
    eleven custom keycodes.
-8. **Packer**: the all-FF test vector (inner `0xF0B8`, outer `0xDDEC`, 131,104 bytes), the footer, the E1
+9. **Packer**: the all-FF test vector (inner `0xF0B8`, outer `0xDDEC`, 131,104 bytes), the footer, the E1
    payload, and refusals for bad versions and vectors.
-9. **Built image**, when `build/` exists: the vector table (including USB and TIM7), the identity string, the
+10. **Built image**, when `build/` exists: the vector table (including USB and TIM7), the identity string, the
    E1 payload, all sections inside the application region, and that the `.rfb` holds the `.bin`.
 
 ## Layout
 
 ```
-platform/  startup, vector table, faults, clocks, GPIO/rails/LED, the EC scan (TIM7 + ADC1), I2C2 access, the Bluetooth module's SPI and pins, flash (E0 record and
+platform/  startup, vector table, faults, clocks, GPIO/rails/LED, the EC scan (TIM7 + ADC1), I2C2 access, the Bluetooth module's SPI and pins, power-off and idle sleep, flash (E0 record and
            the Vial page only), hand-off, time/IWDG, hand-written STM32L433 register header, linker script
 core/      matrix and keymap tables (defaults and the RAM keymap), scan sequence, calibration, key engine, ANSI
-           mode's tables (ansi.c), battery gauge (gauge.c), Bluetooth (bt_radio.c), report pipeline, Topre's settings area read-only (ROM blocks, bank choice), vendor channel, journal/boot-record
+           mode's tables (ansi.c), battery gauge (gauge.c), Bluetooth (bt_radio.c), charging (charger.c), power button (button.c), report pipeline, Topre's settings area read-only (ROM blocks, bank choice), vendor channel, journal/boot-record
            format, CRC-16/MCRF4XX, LED patterns, main loop (all but main.c pure and host-tested)
 vial/      vial.json (the definition source), gen_vial_definition.py, the VIA/Vial command handler (vial.c) and the
            keymap store in flash page 99 (vial_store.c)
 usb/       descriptors, HID class driver for TinyUSB, USB glue, TinyUSB config and device-header stand-in
 tools/     pack_rfb.py, fw_size.py, elf32.py
 tests/     run_tests.py, host_core_test.c, host_keys_test.c, host_ansi_test.c, host_vial_test.c, host_battery_test.c,
-           host_radio_test.c, scan_io.h, gauge_io.h and bt_io.h (hardware models)
+           host_radio_test.c, host_power_test.c, scan_io.h, gauge_io.h and bt_io.h (hardware models)
 ```

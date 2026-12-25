@@ -2,8 +2,8 @@
  * RC1 board pins (platform.md "Pin map", indicators.md 2, power.md 2). The bring-up image puts every pin A0.12
  * configures into the state A0.12 gives it at boot (outputs push-pull, no pull, low speed, starting low; PA15 high)
  * and then drives only the status LED, its two enables, and the power-rail sequence; board_gauge_bus() adds I2C2 for
- * the battery gauge (0.5.0), and platform/bt.c runs SPI1, PC10 and PC11 once a Bluetooth key was pressed (0.6.0).
- * It never enables charging (PC7/PC9 stay low) or EXTI. PA13/PA14 (SWD) are not touched.
+ * the battery gauge (0.5.0), and platform/bt.c runs SPI1, PC10 and PC11 when Bluetooth is used (0.6.0).
+ * PC9 and PC7 belong to core/charger.c (0.7.0) through the hooks below. PA13/PA14 (SWD) are not touched.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -11,6 +11,7 @@
 #include "platform.h"
 #include "stm32l433_regs.h"
 #include "led.h"
+#include "charger.h"
 
 #define MODE_INPUT  0u
 #define MODE_OUTPUT 1u
@@ -69,6 +70,13 @@ void board_gpio_init(void)
 }
 
 bool board_usb_power(void) { return (GPIO_IDR(GPIOC_BASE) & (1u << 6)) == 0u; }
+
+bool board_button(void) { return (GPIO_IDR(GPIOA_BASE) & (1u << 8)) == 0u; }
+
+void charger_io_enable(bool on) { set_pin(GPIOC_BASE, 9, on); }
+bool charger_io_enabled(void) { return (GPIO_IDR(GPIOC_BASE) & (1u << 9)) != 0u; }
+void charger_io_fast(bool on) { set_pin(GPIOC_BASE, 7, on); }
+bool charger_io_is_fast(void) { return (GPIO_IDR(GPIOC_BASE) & (1u << 7)) != 0u; }
 
 void board_power_up(void)
 {

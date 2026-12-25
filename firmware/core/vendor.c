@@ -82,7 +82,15 @@ vendor_result_t vendor_handle(const uint8_t *req_in, uint16_t len, uint8_t reply
         } else if (arg == RAM_BLOCK_MODEL_CODE) {
             reply_head(reply, cmd, STATUS_OK, 1);
             reply[6] = RC1_MODEL_CODE;
-        } else if (arg >= 158u && arg <= 160u) { /* BT slot, battery, last slot: not known in this image */
+        } else if (arg == RAM_BLOCK_POWER) {
+            reply_head(reply, cmd, STATUS_OK, RAM_BLOCK_POWER_LEN);
+            vendor_hook_power(&reply[6]);
+        } else if (arg == RAM_BLOCK_BATTERY) {
+            uint8_t p[RAM_BLOCK_POWER_LEN];
+            vendor_hook_power(p);
+            reply_head(reply, cmd, STATUS_OK, 1);
+            reply[6] = p[3];
+        } else if (arg == 158u || arg == 160u) { /* BT slot, last slot: their encoding is not known */
             reply_head(reply, cmd, STATUS_OK, 1);
             reply[6] = 0u;
         } else {

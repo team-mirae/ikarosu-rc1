@@ -75,3 +75,12 @@ void clock_usb_on(void)
     RCC_APB1ENR1 |= RCC_APB1R1_USBFS;
     (void)RCC_APB1ENR1;
 }
+
+void clock_usb_off(void)
+{
+    RCC_APB1RSTR1 |= RCC_APB1R1_USBFS | RCC_APB1R1_CRS;
+    RCC_APB1RSTR1 &= ~(RCC_APB1R1_USBFS | RCC_APB1R1_CRS);
+    RCC_APB1ENR1 &= ~(RCC_APB1R1_USBFS | RCC_APB1R1_CRS);
+    PWR_CR2 &= ~PWR_CR2_USV;
+    RCC_CRRCR &= ~RCC_CRRCR_HSI48ON;
+}

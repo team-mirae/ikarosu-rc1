@@ -91,6 +91,11 @@ void led_ctl_flash(led_ctl_t *c, uint8_t rgb, uint32_t now)
     }
 }
 
+void led_ctl_power_off(led_ctl_t *c, uint32_t now)
+{
+    flash(c, (uint8_t)(LED_R | LED_G), LED_POWER_OFF_MS, false, now);
+}
+
 void led_ctl_slot(led_ctl_t *c, uint8_t slot, uint32_t now)
 {
     if (slot < 4u) {

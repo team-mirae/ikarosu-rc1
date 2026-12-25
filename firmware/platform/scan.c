@@ -33,6 +33,7 @@ static volatile uint32_t s_timeouts;
 static uint8_t s_slot;
 static uint32_t s_cell_t0;
 static bool s_running;
+static volatile uint8_t s_skip; /* passes to throw away after a pause */
 
 /* ---- scan_io.h on the RC1 -------------------------------------------------------------------------------- */
 
@@ -129,6 +130,10 @@ void TIM7_IRQHandler(void)
     scan_slot(s_slot, s_raw[s_write], s_led);
     if (++s_slot == MATRIX_CHANNELS) {
         s_slot = 0u;
+        if (s_skip) {
+            s_skip--;
+            return;
+        }
         s_ready = s_write;
         s_write ^= 1u;
         s_passes++;
@@ -145,6 +150,35 @@ bool scan_take(uint16_t raw[MATRIX_CELLS], uint32_t *seen)
     *seen = s_passes;
     cpu_irq_restore(primask);
     return true;
+}
+
+/* power.md 6.2: the sensing supply off (PC15, PA0, PC4 low) and no slots until scan_resume(). */
+void scan_pause(void)
+{
+    if (!s_running) {
+        return;
+    }
+    TIM7_CR1 = TIM_CR1_URS;
+    TIM7_SR = 0u;
+    cpu_dsb();
+    NVIC_ICPR(TIM7_IRQ >> 5) = 1u << (TIM7_IRQ & 31u);
+    scan_io_clr(SCAN_PORT_A, SCAN_PA_FE1);
+    scan_io_clr(SCAN_PORT_C, SCAN_PC_FE2 | SCAN_PC_SUPPLY);
+}
+
+/* The first pass (2 ms) after the supply is back is not used. */
+void scan_resume(void)
+{
+    if (!s_running) {
+        return;
+    }
+    scan_io_set(SCAN_PORT_C, SCAN_PC_SUPPLY);
+    scan_idle_pins();
+    s_slot = 0u;
+    s_skip = 1u;
+    s_cell_t0 = DWT_CYCCNT - SCAN_CELL_CYCLES;
+    TIM7_CNT = 0u;
+    TIM7_CR1 = TIM_CR1_URS | TIM_CR1_CEN;
 }
 
 void scan_set_led(uint8_t rgb) { s_led = rgb; }

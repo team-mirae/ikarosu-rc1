@@ -28,6 +28,12 @@ struct Cli {
 enum Cmd {
     /// List connected REALFORCE RC1s (read-only: sends only 0x01, 0x02 and 0xC1 to the JIS RC1)
     List,
+    /// Battery level, current, temperature and charger state of an ikarosu-rc1 keyboard (0.7.0 on; read-only)
+    Battery {
+        /// Unit number of the keyboard (see `ikarosu-rc1 list`); needed when several RC1s are connected
+        #[arg(long)]
+        target: Option<String>,
+    },
     /// Install a .rfb: Topre's official A0.12 (your own copy) or an ikarosu-rc1 build
     Flash {
         file: PathBuf,
@@ -169,6 +175,23 @@ fn build_cmd(version: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+fn battery_cmd(target: Option<&str>) -> Result<()> {
+    let mut bus = bus()?;
+    let all = device::discover(bus.as_mut())?;
+    let t = device::select(&all, target)?;
+    let ours = t.running == Some(device::Running::Application)
+        && matches!(t.info.as_ref().map(|i| rfb::classify_version(i.version)), Some(rfb::Firmware::Ikarosu(_)));
+    if !ours {
+        bail!("this RC1 is not running ikarosu-rc1");
+    }
+    let p = proto::Proto::new(bus.open(&t.port)?, bus.clock());
+    match p.power()? {
+        Some(s) => println!("{}", s.describe()),
+        None => bail!("this ikarosu-rc1 version doesn't report it (0.7.0 and later do)"),
+    }
+    Ok(())
+}
+
 fn flash_cmd(file: &Path, target: Option<&str>, ignore_warnings: bool, official_arg: Option<PathBuf>) -> Result<()> {
     let img = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
     let off = official(official_arg)?;
@@ -218,6 +241,7 @@ fn confirm(n: usize) -> Result<bool> {
 fn run(cli: Cli) -> Result<()> {
     match cli.cmd {
         Cmd::Check { file, official } => check_cmd(&file, official),
+        Cmd::Battery { target } => battery_cmd(target.as_deref()),
         Cmd::Build { version } => build_cmd(version.as_deref()),
         Cmd::Flash { file, target, ignore_warnings, official } => {
             flash_cmd(&file, target.as_deref(), ignore_warnings, official)

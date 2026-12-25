@@ -23,6 +23,22 @@
 
 static uint32_t rec(unsigned key_number) { return S_KEY_BASE + 0x80u * (key_number - 1u); }
 
+uint32_t topre_eco_seconds(const uint8_t *bank)
+{
+    switch (bank ? bank[0x00E0] : 1u) {
+    case 0u:
+        return 900u;
+    case 2u:
+        return 2700u;
+    case 3u:
+        return bank[0x00E1] ? bank[0x00E1] * 60u : 3600u;
+    case 4u:
+        return 0u;
+    default: /* Lv2, or a value A0.12 never writes */
+        return 1800u;
+    }
+}
+
 bool topre_bank_valid(const uint8_t *bank)
 {
     uint16_t stored = (uint16_t)(bank[TOPRE_BANK_CRC] | (bank[TOPRE_BANK_CRC + 1u] << 8));
