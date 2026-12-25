@@ -314,7 +314,8 @@ static void test_led(void)
 
     /* priority (indicators.md 5, ansi.md 8): hand-off > waiting for the host > nothing while suspended > ANSI > off */
     CHECK(led_choose(true, true, false, true) == LED_HANDOFF && led_choose(false, true, false, true) == LED_WAIT_HOST &&
-              led_choose(false, false, true, true) == LED_OFF && led_choose(false, false, false, true) == LED_ANSI &&
+              led_choose(false, false, true, true) == LED_SUSPENDED &&
+              led_pattern(LED_SUSPENDED, 1) == 0 && led_choose(false, false, false, true) == LED_ANSI &&
               led_choose(false, false, false, false) == LED_OFF,
           "ANSI is the lowest pattern and not shown while suspended");
 

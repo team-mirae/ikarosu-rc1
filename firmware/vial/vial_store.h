@@ -30,7 +30,7 @@
 #define VSTORE_OFF_KEYMAP   0x010u /* 4 x 82 x 16-bit little-endian */
 #define VSTORE_OFF_MACROS   0x2A0u
 #define VSTORE_OFF_COMBOS   0x2E0u
-#define VSTORE_OFF_REVISION 0x330u /* keymap revision: FF = 0.3.x (upgraded in RAM at load), 01 = 0.4.0 */
+#define VSTORE_OFF_REVISION 0x330u /* keymap revision: FF = 0.3.x, 01 = 0.4.0 (both upgraded in RAM at load), 02 = 0.5.0 */
 #define VSTORE_OFF_RESERVED 0x331u /* FF */
 #define VSTORE_OFF_CRC      0x3FCu /* CRC-32 (IEEE) of 000-3FB, little-endian */
 

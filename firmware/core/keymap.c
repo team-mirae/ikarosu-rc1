@@ -6,7 +6,8 @@
  *            59 Left GUI; 64 LANG2 (Mac eisuu); 65 LANG1 (Mac kana); 66 International2 (PC kana);
  *   layer 1: 5 and 0 custom 7E01 USB (nothing until Bluetooth); yen Play/Pause (00AE); Tab Caps Lock;
  *            A/S/D/F Volume Down/Volume Up/Mute/Eject (00AA/00A9/00A8/00B0, HHKB); 57, 63, 69, 67, 59 transparent;
- *            56 (right Shift) custom 7E00 ANSI mode (0.4.0, ansi.md 9).
+ *            56 (right Shift) custom 7E00 ANSI mode (0.4.0, ansi.md 9);
+ *            120 (F10) custom 7E0A Battery (0.5.0, indicators.md 5.1).
  * Key indices with no key are 0x0000. Layer 2 (Bluetooth, later) defaults to all transparent; layer 3 is the ANSI
  * layer of ansi.md 4 (all transparent but seven keys). And the RAM keymap built from them (keymap.h).
  *
@@ -51,7 +52,7 @@ const uint16_t keymap_default[KEYMAP_DEFAULT_TABLES][KEY_COUNT] = {
         0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, /* 96-103 */
         0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, /* 104-111 */
         0x0000, 0x0000, 0x0000, 0x0001, 0x00A8, 0x00AA, 0x00A9, 0x0000, /* 112-119 */
-        0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, /* 120-127 */
+        0x7E0A, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, /* 120-127 */
     },
 };
 
@@ -91,9 +92,21 @@ uint16_t keymap_default_code(unsigned layer, unsigned key)
     return VIA_TRNS;
 }
 
+static bool keymap_has(uint16_t code)
+{
+    for (unsigned l = 0; l < KEYMAP_LAYERS; l++) {
+        for (unsigned k = 0; k < KEY_COUNT; k++) {
+            if (keymap_ram.code[l][k] == code) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void keymap_upgrade_from_0_3(void)
 {
-    bool layer3_clear = true, has_ansi = false;
+    bool layer3_clear = true;
     for (unsigned k = 0; k < KEY_COUNT; k++) {
         if (keymap_key_present(k) && keymap_ram.code[KEYMAP_ANSI_LAYER][k] != VIA_TRNS) {
             layer3_clear = false;
@@ -104,13 +117,15 @@ void keymap_upgrade_from_0_3(void)
             keymap_ram.code[KEYMAP_ANSI_LAYER][k] = keymap_default_code(KEYMAP_ANSI_LAYER, k);
         }
     }
-    for (unsigned l = 0; l < KEYMAP_LAYERS; l++) {
-        for (unsigned k = 0; k < KEY_COUNT; k++) {
-            has_ansi |= keymap_ram.code[l][k] == KC_ANSI;
-        }
-    }
-    if (!has_ansi && keymap_ram.code[1][KEYMAP_ANSI_ENTRY_KEY] == VIA_TRNS) {
+    if (!keymap_has(KC_ANSI) && keymap_ram.code[1][KEYMAP_ANSI_ENTRY_KEY] == VIA_TRNS) {
         keymap_ram.code[1][KEYMAP_ANSI_ENTRY_KEY] = KC_ANSI;
+    }
+}
+
+void keymap_upgrade_from_0_4(void)
+{
+    if (!keymap_has(KC_BATTERY) && keymap_ram.code[1][KEYMAP_BATTERY_KEY] == VIA_NO) {
+        keymap_ram.code[1][KEYMAP_BATTERY_KEY] = KC_BATTERY;
     }
 }
 

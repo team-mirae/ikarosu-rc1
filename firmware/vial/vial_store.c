@@ -120,8 +120,13 @@ int vstore_load(const uint8_t *page)
     s_gen = s_current ? gb : ga;
     const uint8_t *slot = page + (unsigned)s_current * VSTORE_SLOT_SIZE;
     vstore_decode(slot);
-    if (slot[VSTORE_OFF_REVISION] == 0xFFu) {
-        keymap_upgrade_from_0_3(); /* RAM only: nothing is written at load */
+    uint8_t revision = slot[VSTORE_OFF_REVISION]; /* upgrades in RAM only: nothing is written at load */
+    if (revision == 0xFFu) {
+        keymap_upgrade_from_0_3();
+        revision = 0x01u;
+    }
+    if (revision == 0x01u) {
+        keymap_upgrade_from_0_4();
     }
     return s_current;
 }

@@ -180,3 +180,19 @@ in 0.3.3.
     key that sends a usage (plain, modified, kept or lifted translation) ends a live lifted key; `7E00`, exit codes
     without a usage, layer keys, consumer keys and an empty translation do not (ansi.md 5.3 line "ends nothing").
     The tests break this on purpose once (skipping the lifted key in the ending loop): V9, V10 and V27 fail.
+
+## New in 0.5.0
+
+51. **Definition numbers.** vial.md 8.1, 8.2, 8.4 and 10 still give 0.4.0's JSON (433 bytes, ID `73 91 DC 15 E6 35 24
+    9D`). With 8.3's eleven codes the generator gives 1,678 bytes compact, 588 bytes LZMA, ID `07 C0 B9 9D 0F DE 61
+    AC`, so `FE 01` answers `4C 02 00 00`. The titles of `BT 1`-`BT 4` are "Select or pair Bluetooth slot N", and
+    shortName repeats the name where 8.3 gives only one. *The spec needs these numbers.*
+52. **2 ms per transfer** (power.md 4.5). *Chosen:* measured with the cycle counter over one whole register read
+    (register number, repeated START, two bytes, STOP). After a NACK the peripheral's own STOP is awaited within the
+    same 2 ms; arbitration loss is treated like a bus error (I2C2 reset).
+53. **A press during a hand-off or suspend** shows nothing (indicators.md 5.1). *Chosen:* the gauge is not read either,
+    and the request is dropped, not kept for the resume.
+54. **Several battery presses inside one main-loop pass** give one read.
+55. **Hardware checks after install** (not done here, nothing was sent to a keyboard): Fn + F10 gives one colour for
+    1 s; whether the stored keymap got the key (a 0.4.0 slot is upgraded in RAM); that the level matches what A0.12
+    or CONNECT showed; and, over days on USB, whether the level falls (power.md open question 12).

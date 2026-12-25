@@ -33,6 +33,7 @@ void board_power_up(void);        /* PB15 high, PB0 low, 60 ms, PB12 high (platf
 void board_power_down_state(void);/* PB0 high, PB12 low, PB15 low (power.md 6.4 power-down end state) */
 void board_led(uint8_t rgb, bool active); /* channels (core/led.h), PC8/PB1 enable while a pattern is active */
 void board_led_enable(bool active);       /* PC8/PB1 only: the scan drives the channels while it runs */
+void board_gauge_bus(void);       /* I2C2 clock (PCLK1), PB13/PB14 AF4 open drain (power.md 4.5); then gauge_init() */
 void board_usb_pins(void);        /* PA11/PA12 AF10 */
 void board_usb_detach(void);      /* clear the D+ pull-up if the USB peripheral is clocked */
 

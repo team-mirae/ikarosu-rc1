@@ -90,8 +90,8 @@ void reset_c(void)
     /* Peripherals we use, back to their reset state (whatever the updater did with them). */
     RCC_AHB2RSTR |= RCC_AHB2_GPIOA | RCC_AHB2_GPIOB | RCC_AHB2_GPIOC;
     RCC_AHB2RSTR &= ~(RCC_AHB2_GPIOA | RCC_AHB2_GPIOB | RCC_AHB2_GPIOC);
-    RCC_APB1RSTR1 |= RCC_APB1R1_USBFS | RCC_APB1R1_CRS;
-    RCC_APB1RSTR1 &= ~(RCC_APB1R1_USBFS | RCC_APB1R1_CRS);
+    RCC_APB1RSTR1 |= RCC_APB1R1_USBFS | RCC_APB1R1_CRS | RCC_APB1R1_I2C2;
+    RCC_APB1RSTR1 &= ~(RCC_APB1R1_USBFS | RCC_APB1R1_CRS | RCC_APB1R1_I2C2);
 
     for (uint32_t *s = &_sidata, *d = &_sdata; d < &_edata;) {
         *d++ = *s++;

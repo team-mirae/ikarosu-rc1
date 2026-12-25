@@ -1,6 +1,6 @@
 /*
  * Host tests for feature 2, Vial without a definition file (vial.md): every VIA/Vial command against vial.md 10's
- * vectors (with keys.md 4.0's keymap and the definition with customKeycodes 7E00/7E01, see QUESTIONS.md), the
+ * vectors (with keys.md 4.0's keymap and the definition with customKeycodes 7E00-7E0A, see QUESTIONS.md), the
  * embedded definition (decompressed by the runner), the Vial store in a RAM model of flash page 99 (save, reload,
  * both slots, torn writes, CRC, generations), keymap reset, 200 requests in a row, and the built descriptors.
  * Built with RC1_NKRO and RC1_VIAL by tests/run_tests.py.
@@ -270,8 +270,8 @@ static void test_ansi(void)
     CHECK(req(1000, 1, 0x0A) && ansi_defaults() && keymap_code(0, 67) == keymap_default_code(0, 67),
           "V34: 0A restores the ANSI layer and 7E00");
     CHECK(vstore_pending() && vstore_due(1500), "V34: 0A schedules a save");
-    CHECK(vstore_save(s_page) && s_page[(unsigned)vstore_current() * VSTORE_SLOT_SIZE + VSTORE_OFF_REVISION] == 0x01,
-          "every save writes revision 01 at 0x330");
+    CHECK(vstore_save(s_page) && s_page[(unsigned)vstore_current() * VSTORE_SLOT_SIZE + VSTORE_OFF_REVISION] == 0x02,
+          "every save writes revision 02 at 0x330");
     CHECK(all(&s_page[(unsigned)vstore_current() * VSTORE_SLOT_SIZE + VSTORE_OFF_RESERVED],
               VSTORE_OFF_CRC - VSTORE_OFF_RESERVED, 0xFF),
           "and FF in the rest of the reserved area");
@@ -292,8 +292,8 @@ static void test_ansi(void)
           "V36: flash unchanged at load, nothing pending");
     req(2000, 6, 0x05, 0x00, 0x00, 0x0D, 0x00, 0x1B);
     CHECK(vstore_save(s_page) && vstore_current() == 1 &&
-              s_page[VSTORE_SLOT_SIZE + VSTORE_OFF_REVISION] == 0x01,
-          "V36: after the next edit the saved slot has 01 at 0x330");
+              s_page[VSTORE_SLOT_SIZE + VSTORE_OFF_REVISION] == 0x02,
+          "V36: after the next edit the saved slot has 02 at 0x330 (01 in 0.4.0)");
     (void)keymap_reset_defaults();
     layer3_all_trns();
     CHECK(vstore_load(s_page) == 1 && ansi_defaults() && keymap_code(0, 13) == 0x001B,
@@ -334,10 +334,38 @@ static void test_ansi(void)
     CHECK(vstore_load(s_page) == 0 && keymap_code(1, 56) == VIA_TRNS && keymap_code(3, 12) == VIA_TRNS,
           "V38: revision 01 left as stored (no entry key, layer 3 clear)");
 
-    /* the definition of 0.4.0 (vial.md 8.4, 8.5, 10) */
-    CHECK(VIAL_DEFINITION_SIZE == 433u, "vial.md 8.4: definition 433 bytes (%u)", (unsigned)VIAL_DEFINITION_SIZE);
-    static const uint8_t ID[8] = {0x73, 0x91, 0xDC, 0x15, 0xE6, 0x35, 0x24, 0x9D};
-    CHECK(memcmp(VIAL_KEYBOARD_ID, ID, 8) == 0, "vial.md 8.5: keyboard ID 73 91 DC 15 E6 35 24 9D");
+    /* vial.md 7.3, the battery slice: 7E0A at layer 1 index 120 */
+    fresh();
+    CHECK(read_is(1, 7, 8, 0x7E0A), "Fn + F10 = 7E0A on defaults");
+    keymap_ram.code[1][120] = VIA_NO;
+    keymap_ram.code[0][13] = 0x001A;
+    put_slot_a(0x01);
+    memcpy(before, s_page, sizeof before);
+    CHECK(vstore_load(s_page) == 0 && keymap_code(1, 120) == 0x7E0A && keymap_code(0, 13) == 0x001A,
+          "revision 01, index 120 0000: 7E0A, edits kept");
+    CHECK(memcmp(before, s_page, sizeof before) == 0 && !vstore_pending(), "flash unchanged at load");
+    keymap_ram.code[1][120] = 0x0045;
+    put_slot_a(0x01);
+    CHECK(vstore_load(s_page) == 0 && keymap_code(1, 120) == 0x0045, "revision 01, index 120 rebound: left");
+    keymap_ram.code[1][120] = VIA_NO;
+    keymap_ram.code[2][30] = 0x7E0A;
+    put_slot_a(0x01);
+    CHECK(vstore_load(s_page) == 0 && keymap_code(1, 120) == VIA_NO, "revision 01, 7E0A elsewhere: left");
+    fresh();
+    keymap_ram.code[1][120] = VIA_NO;
+    put_slot_a(0x02);
+    CHECK(vstore_load(s_page) == 0 && keymap_code(1, 120) == VIA_NO, "revision 02: used as stored");
+    fresh();
+    layer3_all_trns();
+    keymap_ram.code[1][56] = VIA_TRNS;
+    keymap_ram.code[1][120] = VIA_NO;
+    put_slot_a(0xFF);
+    CHECK(vstore_load(s_page) == 0 && ansi_defaults() && keymap_code(1, 120) == 0x7E0A, "revision FF: both upgrades");
+
+    /* the definition of 0.5.0 (vial.md 8.3-8.5) */
+    CHECK(VIAL_DEFINITION_SIZE == 588u, "definition 588 bytes (%u)", (unsigned)VIAL_DEFINITION_SIZE);
+    static const uint8_t ID[8] = {0x07, 0xC0, 0xB9, 0x9D, 0x0F, 0xDE, 0x61, 0xAC};
+    CHECK(memcmp(VIAL_KEYBOARD_ID, ID, 8) == 0, "keyboard ID 07 C0 B9 9D 0F DE 61 AC");
     fresh();
 }
 

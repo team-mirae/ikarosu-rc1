@@ -72,9 +72,11 @@
 #define RCC_AHB2_GPIOA      (1u << 0)
 #define RCC_AHB2_GPIOB      (1u << 1)
 #define RCC_AHB2_GPIOC      (1u << 2)
+#define RCC_APB1R1_I2C2     (1u << 22)
 #define RCC_APB1R1_CRS      (1u << 24)
 #define RCC_APB1R1_USBFS    (1u << 26)
 #define RCC_APB1R1_PWR      (1u << 28)
+#define RCC_CCIPR_I2C2SEL_Msk (3u << 14) /* 00 = PCLK1 */
 #define RCC_CCIPR_CLK48SEL_Msk (3u << 26) /* 00 = HSI48 on the L43x */
 
 #define RCC_CSR_RMVF        (1u << 23)
@@ -177,6 +179,9 @@
 #define TIM_SR_UIF          (1u << 0)
 #define TIM_EGR_UG          (1u << 0)
 #define TIM7_IRQ            55u
+
+/* ---- I2C2 (RM0394, I2C; register offsets in core/gauge.c) ------------------------------------------------ */
+#define I2C2_BASE           0x40005800u
 
 /* ---- DWT cycle counter (Arm DDI 0403) ------------------------------------------------------------------- */
 #define DEMCR               REG32(0xE000EDFCu)

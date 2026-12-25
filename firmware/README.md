@@ -1,12 +1,13 @@
-# ikarosu-rc1 firmware: 0.4.0, US ANSI compatibility mode
+# ikarosu-rc1 firmware: 0.5.0, battery level on request
 
 Clean-room firmware for the REALFORCE RC1 JIS (`C1HJ`, STM32L433RC), written only from `docs/spec/` (see
 [REENGINEER.md](../REENGINEER.md)). 0.3.0 builds on 0.2.0, which types on our RC1 (`docs/hardware-log.md`). It keeps
 everything 0.2.0 does (USB identity, Topre's four interfaces, vendor channel and C1 map, E0 hand-off, watchdog and
 safety net, scan and calibration, NKRO) and adds **Vial** (feature 2): a fifth interface, the embedded definition,
 no unlock gate, and the keymap stored in flash and used for typing. 0.4.0 adds **ANSI compatibility mode**
-(feature 4, `ansi.md`): Fn + right Shift makes a US-layout host type the JIS keycaps' symbols. Bluetooth is not in
-it. 0.3.3 keeps 0.3.2's feel on purpose (calibration.md "ikarosu-rc1 feel"): the rest and span learners now run once per
+(feature 4, `ansi.md`): Fn + right Shift makes a US-layout host type the JIS keycaps' symbols. 0.5.0 adds the
+**battery check** (feature 5, first slice): Fn + F10 shows the level on the LED for 1 s. Bluetooth, charging and
+running on battery are not in it. 0.3.3 keeps 0.3.2's feel on purpose (calibration.md "ikarosu-rc1 feel"): the rest and span learners now run once per
 4 ms learner step, as A0.12's, instead of on every 2 ms sample (0.3.2's bug), and the earlier actuation that bug gave
 is back as a named actuation bias (B = 42 per mille of the span).
 
@@ -53,6 +54,12 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   Shift + a symbol key is translated by ansi.md 5.2's fixed table (kept, lifted or empty), with left Shift derived
   (hidden while a lifted key is live) and the lifted key ended by the next press. Not translated under Ctrl, Alt
   or GUI. Off at every start; survives suspend, bus reset and protocol changes. Same reports in NKRO and boot.
+- **Battery check** (`power.md` 4.5, `indicators.md` 5.1, `core/gauge.c`): `0x7E0A` (Vial "Battery"; default layer 1
+  index 120, so Fn + F10) reads the fuel gauge (I2C2, PB13/PB14, address 0x36) at each press and flashes one solid
+  colour for 1000 ms: green from 70 %, yellow from 30 %, red below. The gauge is only read, never written, and only
+  on a press. Gauge reset, not ready or not answering (2 ms limit): nothing is shown. Works on USB power only, like
+  the keys. It does not change the charging pins: **the battery most likely does not charge under this firmware**
+  (`power.md` open question 12).
 - **USB**: `0853:031A`, "Topre" / "REALFORCE C1H". Interfaces 0-3 match A0.12 except one byte: with NKRO
   (feature 1, the default build) interface 1's report descriptor offset 31 is `02` (`usb.md` 5). Vial (feature 2,
   the default build) appends interface 4 and the serial-number string `vial:f64c2b3c`:
@@ -72,15 +79,16 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
 - **Vial store** (vial.md 7): flash page 99 (`0x08031800`), two 1 KiB slots with magic, generation and CRC-32. A
   save runs 500 ms after the last change, into the slot that is not current (erasing the page first when needed),
   CRC last, read back and verified. At boot the valid slot with the higher generation is loaded over the
-  defaults; with none, the defaults. Every save writes keymap revision `01` at slot offset `0x330`; a slot with
+  defaults; with none, the defaults. Every save writes keymap revision `02` at slot offset `0x330`; a slot with
   revision `FF` (saved by 0.3.x) gets the default ANSI layer if its layer 3 is all transparent, and `7E00` at layer
-  1 index 56 if that is transparent and no key has `7E00`, in RAM only (vial.md 7.3). `0A` (reset keymap) restores
+  1 index 56 if that is transparent and no key has `7E00`, in RAM only (vial.md 7.3); a slot with `FF` or `01` (0.4.0) then gets `7E0A` at layer 1 index 120
+  if that is `0000` and no key has `7E0A`, also in RAM only. `0A` (reset keymap) restores
   the defaults, ANSI layer and entry key included, and schedules a save. Page 99 and
   the E0 record in page 97 are the only flash the image writes; a double ECC error in either zeroes the bad double
   word and resets. **The keymap the keys use is the stored one.**
 - **Vendor channel** (interface 2, `vendor-protocol.md` v1 set):
   - `01` session.
-  - `02`: model plus the Topre version A0.07 (`0A 00 00 07`). The model is identity bytes 0-7 when bytes 0-2 are
+  - `02`: model plus the Topre version A0.08 (`0A 00 00 08`). The model is identity bytes 0-7 when bytes 0-2 are
     `C1H`, else `C1HJ0000` (A0.12's rule).
   - `C1` ROM blocks 0-255: every block from Topre's pages exactly as `flash-layout.md` "ROM blocks" maps them
     (identity page for blocks 0-3 and 55, the settings bank for the settings blocks, the small journal's start-up
@@ -114,6 +122,7 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
 | USB power, waiting for the host to configure us | magenta (red + blue), 250 ms on / 250 ms off |
 | Configured by the host (0.3.1 and later) | off: no running heartbeat (indicators.md 5; 0.2.0 and 0.3.0 blinked green-blue-blue every 2 s) |
 | E0 accepted, hand-off pending (and during the emergency hand-off) | solid white |
+| Battery check (0.5.0; covers everything but the hand-off) | solid green (≥ 70 %), yellow (30-69 %) or red (< 30 %) for 1 s |
 | ANSI mode on (0.4.0, lowest priority; any pattern above replaces it) | cyan (green + blue), 1 s on / 1 s off, restarting at each entry and after resume |
 | USB suspended, or on battery | off |
 
@@ -130,13 +139,13 @@ python3 firmware/tests/run_tests.py
 Output in `firmware/build/`:
 
 - `ikarosu-rc1.elf`, `.bin` and `.map`.
-- `ikarosu-rc1-0.4.0-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
-  tag `C1HJ####` and version `0A 00 00 07` (A0.07). It also prints the E1 payload.
+- `ikarosu-rc1-0.5.0-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
+  tag `C1HJ####` and version `0A 00 00 08` (A0.08). It also prints the E1 payload.
 
-The build prints the flash and RAM it uses. 0.4.0 (Vial and NKRO, the default): **flash 24,644 of 131,072 bytes
-(18.8 %), RAM 8,408 of 65,536 bytes static** (.data 40, .bss 8,368), main stack 57,128 bytes with a 4,096 reserve.
-`RC1_VIAL=0`: flash 20,364 (0.3.0 figure), RAM 6,332. The embedded definition is 433 bytes of LZMA (983 bytes of JSON), keyboard
-ID `7391dc15e635249d`. The version string inside the image is
+The build prints the flash and RAM it uses. 0.5.0 (Vial and NKRO, the default): **flash 25,624 of 131,072 bytes
+(19.5 %), RAM 8,412 of 65,536 bytes static** (.data 40, .bss 8,372), main stack 57,124 bytes with a 4,096 reserve.
+`RC1_VIAL=0`: flash 20,364 (0.3.0 figure), RAM 6,332. The embedded definition is 588 bytes of LZMA (1,678 bytes of JSON), keyboard
+ID `07c0b99d0fde61ac`. The version string inside the image is
 `ikarosu-rc1|C1HJ|vial|<VERSION>-<commit>` (`typing` when `RC1_VIAL=0`). Override the Topre version with
 `RC1_TOPRE_VERSION=0x0A0000xx`; it can be at most A0.12, so that CONNECT can always reinstall stock.
 Build switches: `RC1_VIAL=0` leaves out the Vial interface (needs `RC1_NKRO=1`); `RC1_NKRO=0 RC1_VIAL=0` builds the
@@ -149,7 +158,7 @@ Submodules (same commits as ikarosu): `third_party/tinyusb` at `dae3f9a366bfcddb
 
 ## Tests
 
-`tests/run_tests.py` runs seven groups of checks (0.4.0: 168 + 148 + 273 + 114 C checks plus the Python checks, all
+`tests/run_tests.py` runs eight groups of checks (0.5.0: 168 + 148 + 273 + 121 + 104 C checks plus the Python checks, all
 passing):
 
 1. **Host core tests** (`tests/host_core_test.c`): the vendor replies (01, 02 with the Topre version, C1 model
@@ -176,27 +185,31 @@ passing):
    slots, the higher generation winning, CRC refusing a flipped bit, a torn write at every stage leaving the
    older slot, erase failure, generation FFFFFFFF never valid), 200 requests in a row giving 200 replies, and the built
    descriptors (five interfaces, endpoints 0x86 / 0x07 64 bytes, serial `vial:f64c2b3c`); ansi.md 11.3 (V30-V38:
-   the ANSI layer and entry key, `0A`, the revision byte, the RAM-only upgrade of 0.3.x slots) and the 0.4.0
-   definition's size and keyboard ID.
-5. **Vial definition**: the generator's output decompresses to `vial/vial.json`, the size matches
+   the ANSI layer and entry key, `0A`, the revision byte, the RAM-only upgrade of 0.3.x slots), the same for 0.5.0's
+   battery key, and the 0.5.0 definition's size and keyboard ID.
+5. **Host battery tests** (`tests/host_battery_test.c`, with `tests/gauge_io.h` as a model of I2C2 and the gauge):
+   power.md 11's level vectors, POR, DNR, NACKs, a held bus, bus errors and recovery, that nothing is ever written to
+   the gauge, indicators.md 7's LED vectors, and the battery key with and without ANSI mode.
+6. **Vial definition**: the generator's output decompresses to `vial/vial.json`, the size matches
    `VIAL_DEFINITION_SIZE`, the keyboard ID is the first 8 bytes of the compact JSON's MD5, matrix 8 x 16, the
-   two custom keycodes.
-6. **Packer**: the all-FF test vector (inner `0xF0B8`, outer `0xDDEC`, 131,104 bytes), the footer, the E1
+   eleven custom keycodes.
+7. **Packer**: the all-FF test vector (inner `0xF0B8`, outer `0xDDEC`, 131,104 bytes), the footer, the E1
    payload, and refusals for bad versions and vectors.
-7. **Built image**, when `build/` exists: the vector table (including USB and TIM7), the identity string, the
+8. **Built image**, when `build/` exists: the vector table (including USB and TIM7), the identity string, the
    E1 payload, all sections inside the application region, and that the `.rfb` holds the `.bin`.
 
 ## Layout
 
 ```
-platform/  startup, vector table, faults, clocks, GPIO/rails/LED, the EC scan (TIM7 + ADC1), flash (E0 record and
+platform/  startup, vector table, faults, clocks, GPIO/rails/LED, the EC scan (TIM7 + ADC1), I2C2 access, flash (E0 record and
            the Vial page only), hand-off, time/IWDG, hand-written STM32L433 register header, linker script
 core/      matrix and keymap tables (defaults and the RAM keymap), scan sequence, calibration, key engine, ANSI
-           mode's tables (ansi.c), report pipeline, Topre's settings area read-only (ROM blocks, bank choice), vendor channel, journal/boot-record
+           mode's tables (ansi.c), battery gauge (gauge.c), report pipeline, Topre's settings area read-only (ROM blocks, bank choice), vendor channel, journal/boot-record
            format, CRC-16/MCRF4XX, LED patterns, main loop (all but main.c pure and host-tested)
 vial/      vial.json (the definition source), gen_vial_definition.py, the VIA/Vial command handler (vial.c) and the
            keymap store in flash page 99 (vial_store.c)
 usb/       descriptors, HID class driver for TinyUSB, USB glue, TinyUSB config and device-header stand-in
 tools/     pack_rfb.py, fw_size.py, elf32.py
-tests/     run_tests.py, host_core_test.c, host_keys_test.c, host_ansi_test.c, host_vial_test.c, scan_io.h (register model)
+tests/     run_tests.py, host_core_test.c, host_keys_test.c, host_ansi_test.c, host_vial_test.c, host_battery_test.c, scan_io.h
+           and gauge_io.h (register models)
 ```

@@ -5,6 +5,7 @@
    - tests/host_core_test.c: vendor channel replies, journal and boot-record format, CRC, LED patterns;
    - tests/host_keys_test.c: the scan sequence against a register model (tests/scan_io.h), calibration, keys and
      the Fn layer, report bytes and the report pipeline, a replayed fast-typing sequence.
+   - tests/host_ansi_test.c, host_vial_test.c, host_battery_test.c: ANSI mode, Vial, the battery check.
 2. The .rfb packer (tools/pack_rfb.py) against updater-handoff.md's vectors.
 3. If a build exists (firmware/build/), checks on it: vector table, identity string, sizes, the packed .rfb.
 
@@ -40,6 +41,8 @@ C_TESTS = {
     "host_ansi_test": (("core/keymap.c", "core/keys.c", "core/ansi.c", "core/report.c", "core/matrix.c"), ()),
     "host_vial_test": (("core/keymap.c", "core/matrix.c", "vial/vial.c", "vial/vial_store.c",
                         "usb/usb_descriptors.c"), ("RC1_NKRO=1", "RC1_VIAL=1")),
+    "host_battery_test": (("core/gauge.c", "core/led.c", "core/keymap.c", "core/keys.c", "core/ansi.c",
+                           "core/matrix.c"), ()),
 }
 
 
@@ -56,7 +59,7 @@ def host_c_tests():
                 print(gen.stdout, gen.stderr)
                 check(False, f"{name}: vial definition generation failed")
                 continue
-            # tests/ first: its scan_io.h is the register model standing in for platform/scan_io.h
+            # tests/ first: its scan_io.h and gauge_io.h stand in for platform/'s (register models)
             cmd = [cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + HERE,
                    *("-I" + os.path.join(FW, d) for d in ("core", "vial", "usb")), "-I" + tmp,
                    *("-D" + d for d in defines), *srcs, "-o", exe]
@@ -169,8 +172,9 @@ def vial_definition_tests():
     check(json.loads(lzma.decompress(blob, format=lzma.FORMAT_ALONE)) == src, "definition decompresses to vial.json")
     check(kid == hashlib.md5(compact).digest()[:8], f"keyboard ID {kid.hex()} = MD5(compact JSON)[:8]")
     check(src["matrix"] == {"rows": 8, "cols": 16}, "matrix 8 x 16")
-    check([c["shortName"] for c in src.get("customKeycodes", [])] == ["ANSI", "USB"],
-          "customKeycodes: 7E00 ANSI, 7E01 USB (vial.md 8.3)")
+    check([c["shortName"] for c in src.get("customKeycodes", [])] ==
+          ["ANSI", "USB", "BT 1", "BT 2", "BT 3", "BT 4", "BT Pair", "BT Pair cancel", "BT Clear", "BT Slot", "Battery"],
+          "customKeycodes: 7E00 ANSI ... 7E0A Battery (vial.md 8.3)")
     print(f"vial definition: {size} bytes, keyboard ID {kid.hex()}")
 
 

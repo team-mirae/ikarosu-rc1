@@ -41,6 +41,9 @@ uint16_t keys_resolve(uint8_t key); /* what a press of `key` would produce now *
 bool keys_ansi(void);
 uint32_t keys_ansi_entries(void);
 
+/* Presses of a KC_BATTERY key since start (indicators.md 5.1): the main loop reads the gauge when it changes. */
+uint32_t keys_battery_presses(void);
+
 /* Consumer usage of a bit (usb.md 7.2), and the bit of a VIA code (0x00A8...), or -1. */
 uint16_t keys_consumer_usage(unsigned bit);
 int keys_consumer_bit_of_via(uint16_t via);

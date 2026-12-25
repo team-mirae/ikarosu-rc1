@@ -4,8 +4,8 @@ cmake_minimum_required(VERSION 3.20)
 project(ikarosu_rc1_fw C ASM)
 
 set(RC1_VERSION "" CACHE STRING "Version: firmware/VERSION, then -<commit> (build.sh)")
-# Topre version bytes for 02 and the .rfb footer (REENGINEER.md "Version A0.0n"): 0A 00 00 07 = A0.07.
-set(RC1_TOPRE_VERSION "0x0A000007" CACHE STRING "Topre version word, 0x0A0000xx, at most 0x0A000102 (A0.12)")
+# Topre version bytes for 02 and the .rfb footer (REENGINEER.md "Version A0.0n"): 0A 00 00 08 = A0.08.
+set(RC1_TOPRE_VERSION "0x0A000008" CACHE STRING "Topre version word, 0x0A0000xx, at most 0x0A000102 (A0.12)")
 if(RC1_VERSION STREQUAL "")
   file(STRINGS ${CMAKE_SOURCE_DIR}/VERSION _v LIMIT_COUNT 1)
   set(RC1_VERSION "${_v}-dev")
@@ -65,6 +65,7 @@ set(LIBC_SRC platform/libc_min.c)
 set(CORE_SRC
   core/calib.c
   core/crc16.c
+  core/gauge.c
   core/journal.c
   core/keymap.c
   core/keys.c

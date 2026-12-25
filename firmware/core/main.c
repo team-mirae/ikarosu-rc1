@@ -1,12 +1,13 @@
 /*
- * ikarosu-rc1 0.4.0, "US ANSI compatibility" (firmware/README.md): a super-loop, no RTOS.
+ * ikarosu-rc1 0.5.0, "battery level on request" (firmware/README.md): a super-loop, no RTOS.
  *
  * On USB power (PC6 low): power-up rail sequence, 80 MHz in voltage range 1, USB with A0.12's descriptors (NKRO
  * build: interface 1 offset 31 = 02), the EC scan (one pass every 2 ms in TIM7's interrupt), calibration and edge
  * confirmation per pass, the keymap (the Vial store in page 99, else the default keymap of keys.md 4.0),
  * boot/NKRO/consumer reports, ANSI mode (core/keys.c, ansi.md), remote wakeup, Vial on interface 4 (no unlock
  * gate), the vendor channel
- * (01, 02, C1, C3 incl. live key blocks 0-127, E0; everything else refused), the LED pattern, and the safety net:
+ * (01, 02, C1, C3 incl. live key blocks 0-127, E0; everything else refused), the LED pattern, the battery key
+ * (a read-only gauge read on I2C2, then a 1 s flash; core/gauge.c), and the safety net:
  *   - USB not configured within 20 s of start  -> hand off to Topre's updater (E0 record, reset);
  *   - any fault or unexpected interrupt         -> the same (platform/startup.c);
  *   - the previous reset was the IWDG's         -> the same, at once;
@@ -22,6 +23,7 @@
 #include "calib.h"
 #include "cpu.h"
 #include "crc16.h"
+#include "gauge.h"
 #include "keymap.h"
 #include "keys.h"
 #include "led.h"
@@ -123,7 +125,10 @@ int main(void)
     usb_app_init(image_crc, bank);
     topre_load_calibration((const uint8_t *)(uintptr_t)IDENTITY_ADDR, bank);
     keys_init();
-    bool scanning = scan_start();
+    bool scanning = scan_start(); /* also starts the cycle counter the gauge's timeout uses */
+    board_gauge_bus();
+    gauge_init();
+    uint32_t battery_seen = 0;
     uint16_t raw[MATRIX_CELLS];
     uint32_t pass_seen = 0;
     bool led_enabled = false;
@@ -159,12 +164,25 @@ int main(void)
         }
         handoff_poll(now);
 
-        /* indicators.md 5: nothing shown once configured, except ANSI mode's cyan blink (ansi.md 8) */
+        /* indicators.md 5.1: every press reads the gauge again; nothing is shown (or read) during a hand-off or
+         * suspend. A read that fails leaves the LED as it is. */
         usb_link_t link = usb_app_link();
+        uint32_t battery = keys_battery_presses();
+        if (battery != battery_seen) {
+            battery_seen = battery;
+            if (!handoff_pending() && link != USB_LINK_SUSPENDED) {
+                uint8_t colour = led_battery_colour(gauge_level());
+                now = millis(); /* the read took up to 2 ms */
+                led_ctl_flash(&led, colour, now);
+            }
+        }
+
+        /* indicators.md 5: nothing shown once configured, except ANSI mode's cyan blink (ansi.md 8) and the battery
+         * flash */
         led_state_t want = led_choose(handoff_pending(), link == USB_LINK_NOT_CONFIGURED,
                                       link == USB_LINK_SUSPENDED, keys_ansi());
         uint8_t rgb = led_ctl_update(&led, want, keys_ansi_entries(), now);
-        bool lit = led.state != LED_OFF;
+        bool lit = led_ctl_active(&led);
         if (scanning) {
             scan_set_led(rgb); /* shown between the scan's slots */
             if (led_enabled != lit) {

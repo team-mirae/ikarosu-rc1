@@ -5,7 +5,16 @@
  "matrix": {"rows": 8, "cols": 16},
  "customKeycodes": [
   {"name": "ANSI mode", "title": "Enter ANSI compatibility mode (US-layout host)", "shortName": "ANSI"},
-  {"name": "USB", "title": "Output to USB", "shortName": "USB"}
+  {"name": "USB", "title": "Output to USB", "shortName": "USB"},
+  {"name": "BT 1", "title": "Select or pair Bluetooth slot 1", "shortName": "BT 1"},
+  {"name": "BT 2", "title": "Select or pair Bluetooth slot 2", "shortName": "BT 2"},
+  {"name": "BT 3", "title": "Select or pair Bluetooth slot 3", "shortName": "BT 3"},
+  {"name": "BT 4", "title": "Select or pair Bluetooth slot 4", "shortName": "BT 4"},
+  {"name": "BT Pair", "title": "Start pairing", "shortName": "BT Pair"},
+  {"name": "BT Pair cancel", "title": "Cancel pairing", "shortName": "BT Pair cancel"},
+  {"name": "BT Clear", "title": "Delete all pairings", "shortName": "BT Clear"},
+  {"name": "BT Slot", "title": "Show the current slot on the LED", "shortName": "BT Slot"},
+  {"name": "Battery", "title": "Show the battery level on the LED", "shortName": "Battery"}
  ],
  "layouts": {"keymap": [
   ["6,13", {"x": 0.25}, "6,15", "7,0", "7,1", "7,2", {"x": 0.25}, "7,3", "7,4", "7,5", "7,6", {"x": 0.25}, "7,7", "7,8", "7,9", "7,10", {"x": 0.25}, "4,11"],
