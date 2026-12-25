@@ -181,8 +181,8 @@ pub struct Power {
     pub minutes: u16,
     pub output: u8,
     pub radio_failures: u8,
-    pub eco_minutes: u16,
     pub last_slot: u8,
+    pub switched_off: bool,
 }
 
 impl Power {
@@ -204,8 +204,8 @@ impl Power {
             minutes: u16::from_be_bytes([d[8], d[9]]),
             output: d[10],
             radio_failures: d[11],
-            eco_minutes: u16::from_be_bytes([d[12], d[13]]),
             last_slot: d[14],
+            switched_off: d[15] == 1,
         })
     }
 
@@ -228,10 +228,9 @@ impl Power {
             1 => " (no USB power)", 2 => " (no gauge reading)", 3 => " (temperature)", 4 => " (4 hours)",
             5 => " (the current ended before the battery was full)", _ => "",
         };
-        let eco = match self.eco_minutes { 0 => "never".into(), m => format!("after {m} min") };
         format!(
             "battery: {gauge}\ncharger: {state}{why}, {} min so far; PC9 {}, PC7 {}\noutput:  {}; last Bluetooth slot: {}; \
-             module failures: {}\npower:   {}; automatic power-off on battery: {eco}",
+             module failures: {}\npower:   {}{}",
             self.minutes,
             if self.enable_pin { "high" } else { "low" },
             if self.fast_pin { "high" } else { "low" },
@@ -239,6 +238,7 @@ impl Power {
             slot(self.last_slot),
             self.radio_failures,
             if self.usb { "USB" } else { "battery" },
+            if self.switched_off { "; switched off with the power button" } else { "" },
         )
     }
 }
@@ -249,13 +249,13 @@ mod tests {
 
     #[test]
     fn power_status() {
-        let mut d = [1, 0x0F, 2, 57, 0x04, 0x00, 24, 0, 0, 90, 0, 0, 0, 30, 0, 0];
+        let mut d = [1, 0x0F, 2, 57, 0x04, 0x00, 24, 0, 0, 90, 0, 0, 0, 0, 0, 1];
         let p = Power::parse(&d).unwrap();
         assert!(p.usb && p.valid && p.enable_pin && p.fast_pin);
         assert!((p.current_ma - 13.9).abs() < 0.05); // power.md 11
         let s = p.describe();
         assert!(s.contains("57 %, +13.9 mA (into the battery), 24 C"), "{s}");
-        assert!(s.contains("charging, 90 min") && s.contains("Bluetooth slot 1") && s.contains("after 30 min"), "{s}");
+        assert!(s.contains("charging, 90 min") && s.contains("Bluetooth slot 1") && s.contains("USB; switched off"), "{s}");
         d[4..6].copy_from_slice(&[0xFF, 0xF0]);
         d[6] = 0xFB;
         let p = Power::parse(&d).unwrap();

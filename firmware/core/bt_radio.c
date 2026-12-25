@@ -50,7 +50,7 @@ static uint32_t s_link_t0;
 static uint8_t s_target;
 static uint8_t s_last;    /* the last connected output, for "cancel" (7.4) */
 static uint8_t s_last_bt; /* the last connected Bluetooth slot; the main loop keeps it over a power-off */
-static bool s_usb_power, s_idle_event;
+static bool s_usb_power;
 static struct {
     uint8_t cmd, arg;
 } s_q[QUEUE];
@@ -83,7 +83,6 @@ void radio_init(const uint8_t *name)
     s_last = RADIO_SLOT_USB;
     s_last_bt = RADIO_SLOT_NONE;
     s_usb_power = true;
-    s_idle_event = false;
     s_qn = 0;
     s_identity_due = s_gap = s_waiting = false;
     s_read = 0;
@@ -170,7 +169,6 @@ static void leave(uint32_t now)
     } else {
         s_target = RADIO_SLOT_NONE;
         set_link(L_IDLE, now);
-        s_idle_event = true;
     }
 }
 
@@ -292,19 +290,11 @@ void radio_set_last_slot(uint8_t slot) { s_last_bt = slot < 4u ? slot : RADIO_SL
 uint8_t radio_last_slot(void) { return s_last_bt; }
 bool radio_is_idle(void) { return s_link == L_IDLE; }
 
-bool radio_take_idle_event(void)
-{
-    bool e = s_idle_event;
-    s_idle_event = false;
-    return e;
-}
-
 void radio_reconnect(uint32_t now)
 {
     if (s_link != L_USB && s_link != L_IDLE) {
         return;
     }
-    s_idle_event = false;
     power_on(now);
     if (s_last_bt < 4u) {
         choose_slot(CMD_CONNECT, s_last_bt, L_CONNECTING, now);

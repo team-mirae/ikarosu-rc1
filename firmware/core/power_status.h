@@ -7,8 +7,8 @@
  *   4  current, raw, big-endian, + = into the battery (x 0.013587 mA)
  *   6  temperature, C, signed                 7  charger_why_t
  *   8  minutes charged, big-endian           10  output: 0-3 Bluetooth slot, 4 USB, FF none
- *  11  Bluetooth module failures              12  automatic power-off, minutes, big-endian, 0 = never
- *  14  last Bluetooth slot, FF = none         15  0
+ *  11  Bluetooth module failures              12  0, 0 (0.7.0: automatic power-off, minutes)
+ *  14  last Bluetooth slot, FF = none         15  1 = switched off with USB power (0.7.1)
  *
  * SPDX-License-Identifier: MIT
  */

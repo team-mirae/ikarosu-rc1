@@ -5,8 +5,7 @@
  *
  * On USB power the module stays off until the first Bluetooth key, and every state that is not Connected ends on USB by
  * itself (180 s in pairing mode, 60 s otherwise), as does a module that stops answering. On battery there is no USB to
- * go back to: the same cases end in "idle" (module told to idle, or off), and the main loop decides whether to power
- * off or to wait for a key and reconnect. Nothing is written to flash.
+ * go back to: the same cases end in "idle" (module told to idle, or off), and the next key reconnects. Nothing is written to flash.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -34,7 +33,6 @@ void radio_reconnect(uint32_t now);
 void radio_set_last_slot(uint8_t slot); /* 0-3, anything else = none known */
 uint8_t radio_last_slot(void);          /* 0-3 or RADIO_SLOT_NONE */
 bool radio_is_idle(void);               /* on battery with no link and not trying to get one */
-bool radio_take_idle_event(void);       /* it became idle since the last call */
 bool radio_quiet(void);                 /* nothing to do for the module now: the MCU may sleep */
 
 bool radio_is_output(void);        /* keys belong to Bluetooth (pairing and connecting included), not to USB */

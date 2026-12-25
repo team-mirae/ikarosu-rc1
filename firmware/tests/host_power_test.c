@@ -1,6 +1,5 @@
 /*
- * Host tests for charging (core/charger.c, power.md 9), the power button (core/button.c, power.md 5.2) and Topre's eco
- * setting (power.md 7.2).
+ * Host tests for charging (core/charger.c, power.md 9) and the power button (core/button.c, power.md 5.2).
  *
  * Build and run by tests/run_tests.py.
  *
@@ -13,7 +12,6 @@
 
 #include "button.h"
 #include "charger.h"
-#include "topre.h"
 
 static int s_fail, s_pass;
 #define CHECK(cond, ...)                                                                                              \
@@ -200,36 +198,22 @@ static void test_button(void)
     button_init(s_now);
     CHECK(hold(true, 15000) == BUTTON_NONE && button_busy(), "down since the start: does not count");
     CHECK(hold(false, 100) == BUTTON_NONE && !button_busy(), "its release neither");
-    CHECK(hold(true, 200) == BUTTON_NONE && hold(false, 100) == BUTTON_SHORT, "short press, at the release");
+    CHECK(hold(true, 49) == BUTTON_NONE && hold(true, 2) == BUTTON_PRESSED && hold(true, 200) == BUTTON_NONE &&
+              hold(false, 100) == BUTTON_SHORT,
+          "pressed after 50 ms, short at the release");
     CHECK(hold(true, 40) == BUTTON_NONE && hold(false, 200) == BUTTON_NONE, "40 ms: bounce");
-    CHECK(hold(true, 1200) == BUTTON_NONE && hold(false, 100) == BUTTON_NONE, "1.2 s: neither short nor held");
-    CHECK(hold(true, 1999) == BUTTON_NONE && hold(true, 2) == BUTTON_HELD_2S && hold(true, 7990) == BUTTON_NONE &&
+    CHECK(hold(true, 1200) == BUTTON_PRESSED && hold(false, 100) == BUTTON_NONE, "1.2 s: neither short nor held");
+    CHECK(hold(true, 1999) == BUTTON_PRESSED && hold(true, 2) == BUTTON_HELD_2S && hold(true, 7990) == BUTTON_NONE &&
               hold(true, 20) == BUTTON_HELD_10S && hold(true, 20000) == BUTTON_NONE &&
               hold(false, 100) == BUTTON_NONE,
           "held: 2 s, 10 s, each once");
-    CHECK(hold(true, 100) == BUTTON_NONE && hold(false, 100) == BUTTON_SHORT, "and again");
-}
-
-static void test_eco(void)
-{
-    static uint8_t bank[TOPRE_BANK_SIZE];
-    static const uint32_t S[6] = {900, 1800, 2700, 3600, 0, 1800};
-    bank[0xE1] = 60;
-    for (uint8_t l = 0; l < 6; l++) {
-        bank[0xE0] = l;
-        CHECK(topre_eco_seconds(bank) == S[l], "eco level %u: %u s", l, (unsigned)topre_eco_seconds(bank));
-    }
-    bank[0xE0] = 3;
-    bank[0xE1] = 5;
-    CHECK(topre_eco_seconds(bank) == 300, "Lv4, 5 minutes");
-    CHECK(topre_eco_seconds(NULL) == 1800, "no bank: 30 minutes");
+    CHECK(hold(true, 100) == BUTTON_PRESSED && hold(false, 100) == BUTTON_SHORT, "and again");
 }
 
 int main(void)
 {
     test_charger();
     test_button();
-    test_eco();
     printf("host power tests: %d passed, %d failed\n", s_pass, s_fail);
     return s_fail ? 1 : 0;
 }

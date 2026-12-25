@@ -35,6 +35,9 @@ button_event_t button_update(bool down, uint32_t now)
         if (s_down) {
             s_down_t0 = s_raw_t0;
             s_reported = 0;
+            if (s_armed) {
+                return BUTTON_PRESSED;
+            }
         } else {
             bool was_armed = s_armed;
             s_armed = true;

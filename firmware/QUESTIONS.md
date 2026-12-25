@@ -258,12 +258,13 @@ implemented yet. The user asked for charging and battery operation in one releas
     journal. When it is lost (empty battery), slot 1 is asked first whether it is bonded; A0.12 would pair on it.
 76. **Unplugged while USB is the output**: powers off (5.4), without the yellow light (indicators.md open question 10:
     yellow only for the held button). **Plugged in**: a reset; Bluetooth reconnects if it was in use (8).
-77. **Power button on USB power.** A0.12 can be switched off there too. *Chosen:* a 2 s hold does nothing with USB power,
-    and 10 s hand off to the updater, because 78 removes the unconditional 20 s rule.
+77. **Power button on USB power.** 0.7.0 ignored a 2 s hold there. *Chosen (0.7.1, user's request):* it switches off
+    softly, as power.md 5.1 describes "Off" with USB power (the MCU stays awake, USB and charging go on); held for 10 s
+    it hands off to the updater, because 78 removes the unconditional 20 s rule.
 78. **Safety net on a charger.** The 20 s rule sent a keyboard on a wall charger into the updater, where it would neither
     charge nor type. *Chosen:* the 20 s count only after a host has sent a SETUP request.
-79. **Eco** (7.1). *Chosen:* read from the bank A0.12 would load (`0x00E0` level, `0x00E1` Lv4 minutes; Lv4 always powers
-    off, as the order of its LED and action bytes is not certain). Not changeable from the keyboard yet (Fn + F11).
+79. **Eco** (7.1). 0.7.0 followed Topre's stored setting; removed in 0.7.1 (user, 2026-12-26: no eco mode). `7E0B` "Eco"
+    (vial.md 8.3) and indicators.md row 8 are not needed; *the specs should say so.*
 80. **Idle sleep** (6.2). *Chosen:* only after 3 s without a key, to keep the feel while typing, and 2 ms of scanning are
     thrown away after the sensing supply returns (its settling time is not known).
 81. **Fan-out of a fault on battery.** The updater starts on battery and waits; the keyboard looks dead until plugged in.

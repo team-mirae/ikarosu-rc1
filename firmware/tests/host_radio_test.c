@@ -587,7 +587,7 @@ static void test_on_battery(void)
     CHECK(frames_up("RC1", "b202 ") && radio_led() == LED_BT_CONNECT_1 + 2, "B2 02 at once");
     m.status = 0x08;
     run(5);
-    CHECK(radio_slot() == 2 && radio_last_slot() == 2 && !radio_is_idle() && !radio_take_idle_event(), "connected");
+    CHECK(radio_slot() == 2 && radio_last_slot() == 2 && !radio_is_idle(), "connected");
     CHECK(radio_quiet(), "nothing to do: may sleep");
     m.log[0] = 0;
     keys_edge(30, true);
@@ -607,9 +607,9 @@ static void test_on_battery(void)
     /* the host is gone for 60 s */
     m.status = 0x02;
     run(5);
-    CHECK(!radio_take_idle_event(), "reconnecting");
+    CHECK(!radio_is_idle(), "reconnecting");
     run(60000);
-    CHECK(radio_is_idle() && radio_is_output() && radio_take_idle_event() && !radio_take_idle_event(), "then idle");
+    CHECK(radio_is_idle() && radio_is_output(), "then idle");
     CHECK(frames("04 b202 b401 ") && radio_led() == LED_OFF && radio_slot() == RADIO_SLOT_NONE && radio_quiet(),
           "B4 01, LED off");
     radio_reconnect(s_now);
@@ -623,7 +623,7 @@ static void test_on_battery(void)
     keys_edge(30, true);
     keys_edge(30, false);
     run(1100);
-    CHECK(radio_is_idle() && radio_take_idle_event() && !m.power, "a dead module: idle, off");
+    CHECK(radio_is_idle() && !m.power, "a dead module: idle, off");
     m.dead = false;
     radio_reconnect(s_now);
     run(800);
@@ -634,7 +634,7 @@ static void test_on_battery(void)
     run(5);
     press(KC_BT_CLEAR);
     run(5);
-    CHECK(frames("b401 b399 b401 ") && radio_is_idle() && radio_take_idle_event() && radio_last_slot() == RADIO_SLOT_NONE,
+    CHECK(frames("b401 b399 b401 ") && radio_is_idle() && radio_last_slot() == RADIO_SLOT_NONE,
           "B3 99, no slot known any more");
 
     /* no slot known: slot 1 is asked first, so a pairing we forgot about is not replaced */

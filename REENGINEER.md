@@ -30,7 +30,7 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
    3. Support in [ikarosu.teammirae.com](https://ikarosu.teammirae.com), the remap app in the ikarosu repo.
    4. US ANSI compatibility (ANSI mode on the JIS board). Spec complete for firmware 0.4.0
       ([docs/spec/ansi.md](docs/spec/ansi.md), 2026-12-20); implementation not started.
-   5. The rest, including eco mode, power and Bluetooth. First slice: **battery level on request** (Fn + F10, one
+   5. The rest: power and Bluetooth (no eco mode, see "Decided"). First slice: **battery level on request** (Fn + F10, one
       solid colour for 1 s: green ≥ 70 %, yellow 30-69 %, red < 30 %; read-only gauge access). Spec complete
       ([docs/spec/power.md](docs/spec/power.md) 4.5, [docs/spec/indicators.md](docs/spec/indicators.md) 5.1,
       2026-12-20); implementation not started. Charging, power-off, sleep, eco and Bluetooth come later.
@@ -48,6 +48,9 @@ the protected source here is Topre's own A0.12 application (proprietary), as wel
    3. Scanning, keys and calibration, then each feature above in order, one at a time.
 
 ## Decided
+
+- **No eco mode** (2026-12-26, the user's call). The keyboard never switches itself off for being idle, whatever setting
+  Topre's firmware stored. It is switched off with the power button, on battery and with USB power.
 
 - **The LED is off unless the user needs to act or the keyboard is in a special temporary state** (2026-12-20,
   the user's call), such as ANSI mode. Every LED pattern in future specs follows this rule

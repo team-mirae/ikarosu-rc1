@@ -1,4 +1,4 @@
-# ikarosu-rc1 firmware: 0.7.0, charging and battery operation
+# ikarosu-rc1 firmware: 0.7.1, charging, battery operation and the power button
 
 Clean-room firmware for the REALFORCE RC1 JIS (`C1HJ`, STM32L433RC), written only from `docs/spec/` (see
 [REENGINEER.md](../REENGINEER.md)). 0.3.0 builds on 0.2.0, which types on our RC1 (`docs/hardware-log.md`). It keeps
@@ -8,7 +8,7 @@ no unlock gate, and the keymap stored in flash and used for typing. 0.4.0 adds *
 (feature 4, `ansi.md`): Fn + right Shift makes a US-layout host type the JIS keycaps' symbols. 0.5.0 adds the
 **battery check** (feature 5, first slice): Fn + F10 shows the level on the LED for 1 s. 0.6.0 adds
 **Bluetooth** (second slice): four slots, pairing, keyboard and media keys. 0.7.0 adds **charging** and **running on battery**
-(third slice): power button, idle sleep, automatic power-off. 0.3.3 keeps 0.3.2's feel on purpose (calibration.md "ikarosu-rc1 feel"): the rest and span learners now run once per
+(third slice): power button and idle sleep. 0.3.3 keeps 0.3.2's feel on purpose (calibration.md "ikarosu-rc1 feel"): the rest and span learners now run once per
 4 ms learner step, as A0.12's, instead of on every 2 ms sample (0.3.2's bug), and the earlier actuation that bug gave
 is back as a named actuation bias (B = 42 per mille of the span).
 
@@ -57,17 +57,19 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
 - **Charging** (`power.md` 9, `core/charger.c`): A0.12's state machine on PC9 (enable) and PC7 (current), from one gauge
   reading a second. Starts only at 10-35 °C, stops above 39 °C, at 4 °C and below, and when full (below 1.6 mA);
   charges again at 97 %. Stricter than A0.12: no charging without a valid gauge reading (three misses stop it), and it
-  stops until USB is unplugged after 4 hours or when the current ends before the battery is full. **The pin roles come
-  from static analysis and have not been measured on the board**; `ikarosu-rc1 battery` shows current and temperature
-  over USB (`C3` block 200, `core/power_status.h`).
+  stops until USB is unplugged after 4 hours or when the current ends before the battery is full. Measured on our RC1
+  (2026-12-26): +119 mA with PC9 high and PC7 low; the higher current (PC7 high, below 70 %) has not been seen yet.
+  `ikarosu-rc1 battery` shows current and temperature over USB (`C3` block 200, `core/power_status.h`).
 - **On battery** (`power.md` 5-8, `platform/power.c`, `core/button.c`):
   - **Unplug** while typing over Bluetooth: it goes on, USB is switched off. Unplug while typing over USB: it powers off.
   - **Plug in**: a reset into USB mode; Bluetooth, if it was in use, reconnects by itself after a few seconds.
   - **Power button**: off, a press turns it on and connects to the last Bluetooth slot (none known: slot 1, asked first
-    whether it is bonded). On, a short press shows the output, or reconnects when idle; held for 2 s on battery it
-    shows yellow for 1.5 s and powers off.
-  - **Automatic power-off** from Topre's stored eco setting (15, 30 or 45 minutes, a custom time, or never). Without a
-    link for 60 s it powers off too; with eco off it stays on, the module idle, and any key reconnects.
+    whether it is bonded). On, a short press shows the output, or reconnects when idle; held for 2 s it shows yellow
+    for 1.5 s and switches off.
+  - **With USB power the button works too** (0.7.1): off means no keys, Bluetooth idle and the LED off, while USB stays
+    connected and charging goes on. A press switches it on again with the output it had. Plugging in always starts on.
+  - **It never switches itself off for being idle** (REENGINEER.md, no eco mode). Without a link for 60 s the module goes
+    idle, and any key reconnects.
   - **Idle**: after 3 s without a key it sleeps in 20 ms steps with the sensing supply off and looks at every key in
     between, so the first key after a pause may take about 25 ms longer.
   - **Off** is STOP2 with the rails down; the watchdog still resets it every 32 s, so plugging in always wakes it. The last slot is kept in an RTC backup register, not in flash.
@@ -120,7 +122,7 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   word and resets. **The keymap the keys use is the stored one.**
 - **Vendor channel** (interface 2, `vendor-protocol.md` v1 set):
   - `01` session.
-  - `02`: model plus the Topre version A0.0B (`0A 00 00 0B`). The model is identity bytes 0-7 when bytes 0-2 are
+  - `02`: model plus the Topre version A0.0C (`0A 00 00 0C`). The model is identity bytes 0-7 when bytes 0-2 are
     `C1H`, else `C1HJ0000` (A0.12's rule).
   - `C1` ROM blocks 0-255: every block from Topre's pages exactly as `flash-layout.md` "ROM blocks" maps them
     (identity page for blocks 0-3 and 55, the settings bank for the settings blocks, the small journal's start-up
@@ -154,7 +156,7 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
 | USB power, waiting for the host to configure us (0.7.0: only once a host has talked to us, not on a charger) | magenta (red + blue), 250 ms on / 250 ms off |
 | Configured by the host (0.3.1 and later) | off: no running heartbeat (indicators.md 5; 0.2.0 and 0.3.0 blinked green-blue-blue every 2 s) |
 | E0 accepted, hand-off pending (and during the emergency hand-off) | solid white |
-| Power-off by the button, on battery (0.7.0) | solid yellow for 1.5 s |
+| Switching off with the button (0.7.0; 0.7.1 also with USB power) | solid yellow for 1.5 s |
 | Battery check (0.5.0; covers everything but the hand-off) | solid green (≥ 70 %), yellow (30-69 %) or red (< 30 %) for 1 s |
 | Slot check, Fn + F9 (0.6.0) | Bluetooth slot n: n blue blinks, 250/250 ms; USB: green for 2.2 s |
 | Pairing mode (0.6.0) | blue, 1.5 s on / 1.5 s off |
@@ -176,11 +178,11 @@ python3 firmware/tests/run_tests.py
 Output in `firmware/build/`:
 
 - `ikarosu-rc1.elf`, `.bin` and `.map`.
-- `ikarosu-rc1-0.7.0-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
-  tag `C1HJ####` and version `0A 00 00 0B` (A0.0B). It also prints the E1 payload.
+- `ikarosu-rc1-0.7.1-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
+  tag `C1HJ####` and version `0A 00 00 0C` (A0.0C). It also prints the E1 payload.
 
-The build prints the flash and RAM it uses. 0.7.0 (Vial and NKRO, the default): **flash 32,832 of 131,072 bytes
-(25.0 %), RAM 9,264 of 65,536 bytes static** (.data 40, .bss 9,224), main stack 56,272 bytes with a 4,096 reserve.
+The build prints the flash and RAM it uses. 0.7.1 (Vial and NKRO, the default): **flash 32,728 of 131,072 bytes
+(25.0 %), RAM 9,260 of 65,536 bytes static** (.data 40, .bss 9,220), main stack 56,276 bytes with a 4,096 reserve.
 `RC1_VIAL=0`: flash 20,364 (0.3.0 figure), RAM 6,332. The embedded definition is 588 bytes of LZMA (1,678 bytes of JSON), keyboard
 ID `07c0b99d0fde61ac`. The version string inside the image is
 `ikarosu-rc1|C1HJ|vial|<VERSION>-<commit>` (`typing` when `RC1_VIAL=0`). Override the Topre version with
@@ -195,7 +197,7 @@ Submodules (same commits as ikarosu): `third_party/tinyusb` at `dae3f9a366bfcddb
 
 ## Tests
 
-`tests/run_tests.py` runs ten groups of checks (0.7.0: 170 + 153 + 273 + 131 + 109 + 59 + 123 C checks plus the Python checks, all
+`tests/run_tests.py` runs ten groups of checks (0.7.1: 170 + 153 + 273 + 131 + 109 + 51 + 123 C checks plus the Python checks, all
 passing):
 
 1. **Host core tests** (`tests/host_core_test.c`): the vendor replies (01, 02 with the Topre version, C1 model
@@ -230,8 +232,7 @@ passing):
 6. **Host radio tests** (`tests/host_radio_test.c`, with `tests/bt_io.h` as a model of the module): bring-up and its
    failures, bluetooth.md 9's frames, pairing, connecting, reconnecting, every fallback to USB, the shutdown, what USB
    and the radio each see when the output changes, and the LED patterns.
-7. **Host power tests** (`tests/host_power_test.c`): every limit of the charger, the power button's presses and holds, and
-   Topre's eco setting.
+7. **Host power tests** (`tests/host_power_test.c`): every limit of the charger, and the power button's presses and holds.
 8. **Vial definition**: the generator's output decompresses to `vial/vial.json`, the size matches
    `VIAL_DEFINITION_SIZE`, the keyboard ID is the first 8 bytes of the compact JSON's MD5, matrix 8 x 16, the
    eleven custom keycodes.

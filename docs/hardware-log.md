@@ -51,3 +51,11 @@ Every install on a real RC1, newest last. One change per install; the user check
   with `ikarosu-rc1 flash` over 0.6.0. Came back as `C1HJ53 A0.0a`. User: **everything seems to work on Bluetooth**
   while plugged in, and the keyboard goes dead when unplugged (as designed so far: no battery operation yet). The
   individual checks (pairing code, Shift, held key, media keys) were not reported one by one.
+- 2026-12-26: **firmware 0.7.0** (`ikarosu-rc1-0.7.0-c1hj.rfb`, A0.0B, 32,824 B: charging and battery operation, feature
+  5's third slice) installed with `ikarosu-rc1 flash` over 0.6.1. Came back as `C1HJ53 A0.0b`.
+  **Charging measured** with `ikarosu-rc1 battery` (the gauge's current): -0.2 mA before the charger was enabled, then a
+  steady +119.1 mA into the battery with PC9 high and PC7 low, at 90 % and 24 °C. So PC9 is the charger enable, active
+  high, and **firmware 0.1.0-0.6.1 never charged the battery** (`power.md` open question 12). PC7 high, the end of
+  charging and the temperature limits have not been seen on hardware yet. Topre's stored eco setting on this unit: off.
+  User: **everything seems to work on battery.** The steps of the checklist (unplug while typing, first key after a
+  pause, power button off and on, reconnect after plugging in) were not reported one by one.
