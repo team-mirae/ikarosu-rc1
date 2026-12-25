@@ -31,7 +31,8 @@ static const kb_state_t ZERO;
 /* The radio's own FIFO (bluetooth.md 5.5). */
 static entry_t s_rq[REPORT_DEPTH];
 static uint8_t s_rhead, s_rcount;
-static bool s_radio, s_radio_link;
+static bool s_radio;
+static report_radio_t s_radio_link;
 
 /* What USB may see: nothing held while Bluetooth is the output. */
 static const kb_state_t *usb_kb(void) { return s_radio ? &ZERO : &s_latest_kb; }
@@ -52,7 +53,8 @@ void report_init(bool nkro)
     s_latest_cons = 0;
     s_nonzero[0] = s_nonzero[1] = false;
     s_dropped = 0;
-    s_radio = s_radio_link = false;
+    s_radio = false;
+    s_radio_link = REPORT_RADIO_DOWN;
     s_rhead = s_rcount = 0;
 }
 
@@ -86,7 +88,7 @@ static void radio_resync(void)
 
 static void radio_push(const entry_t *e)
 {
-    if (!s_radio_link) {
+    if (s_radio_link == REPORT_RADIO_DOWN) {
         return;
     }
     if (s_rcount == REPORT_DEPTH) {
@@ -97,14 +99,16 @@ static void radio_push(const entry_t *e)
     radio_put(e);
 }
 
-void report_radio_link(bool up)
+void report_radio_link(report_radio_t link)
 {
-    bool was = s_radio_link;
-    s_radio_link = up;
-    if (!up) {
-        s_rcount = 0;
-    } else if (!was) {
+    if (link == s_radio_link) {
+        return;
+    }
+    s_radio_link = link;
+    if (link == REPORT_RADIO_UP) {
         radio_resync();
+    } else {
+        s_rcount = 0;
     }
 }
 
@@ -122,7 +126,7 @@ void report_set_output(bool radio)
 
 unsigned report_radio_peek(uint8_t buf[REPORT_RADIO_MAX])
 {
-    if (!s_radio || !s_radio_link || s_rcount == 0u) {
+    if (!s_radio || s_radio_link == REPORT_RADIO_DOWN || s_rcount == 0u) {
         return 0;
     }
     const entry_t *e = &s_rq[s_rhead];

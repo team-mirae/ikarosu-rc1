@@ -436,7 +436,7 @@ static void test_reports(void)
     CHECK(n && kb[2] == 0, "to Bluetooth: A released on USB");
     keys_edge(31, true);
     keys_edge(31, false);
-    CHECK(usb_drain(kb) == 0, "while connecting, keys go nowhere");
+    CHECK(usb_drain(kb) == 0, "while connecting, USB gets nothing");
     uint8_t get[REPORT_MAX_LEN];
     CHECK(report_get(REPORT_ITF_NKRO, 1, get, sizeof get) == 31 && get[2] == 0, "GET_REPORT: nothing held");
     report_set_link(false);
@@ -528,6 +528,52 @@ static void test_reports(void)
     CHECK(m.violations == 0, "transaction rules (%u)", m.violations);
 }
 
+/* The host shows a code to type on the keyboard: C0 frames while waiting, after B1, with no state sent first. */
+static void test_pairing_code(void)
+{
+    uint8_t kb[REPORT_MAX_LEN];
+    start(NAME);
+    (void)usb_drain(kb);
+    press(KC_BT_1);
+    run(800);
+    CHECK(frames_up("RC1", "06 b100 "), "waiting to pair: no C0 or C1 by itself");
+    run(50000);
+    keys_edge(1, true);
+    keys_edge(1, false);
+    keys_edge(10, true);
+    keys_edge(10, false);
+    keys_edge(42, true);
+    keys_edge(42, false);
+    run(10);
+    CHECK(frames("c000001e0000000000 c00000000000000000 c00000270000000000 c00000000000000000 "
+                 "c00000280000000000 c00000000000000000 "),
+          "1, 0, Enter reach the module");
+    run(59000);
+    CHECK(radio_led() == LED_BT_WAIT_1, "typing restarts the 60 s");
+    m.status = 0x08;
+    run(5);
+    CHECK(radio_slot() == 0 && frames("04 c00000000000000000 c10000000000 "), "connected: the state goes out");
+    m.status = 0x02;
+    run(5);
+    m.log[0] = 0;
+    keys_edge(30, true);
+    keys_edge(30, false);
+    run(5);
+    CHECK(frames("c00000040000000000 c00000000000000000 "), "reconnecting: likewise (a host that forgot us asks too)");
+    run(60000);
+    CHECK(!radio_is_output(), "but typing does not extend a reconnect");
+    m.log[0] = 0;
+
+    /* never while the slot's state is still being asked for, nor in pairing mode */
+    press(KC_BT_PAIR);
+    keys_edge(30, true);
+    keys_edge(30, false);
+    run(5);
+    CHECK(frames("b401 "), "pairing mode, no slot yet: no keys");
+    CHECK(usb_drain(kb) == 0 || kb[2] == 0, "nothing of this reached USB");
+    CHECK(m.violations == 0, "transaction rules (%u)", m.violations);
+}
+
 static void test_keys(void)
 {
     static const struct {
@@ -590,6 +636,7 @@ int main(void)
     test_links();
     test_trouble();
     test_reports();
+    test_pairing_code();
     test_keys();
     test_led();
     printf("host radio tests: %d passed, %d failed\n", s_pass, s_fail);

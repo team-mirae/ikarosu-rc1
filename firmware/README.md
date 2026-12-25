@@ -1,4 +1,4 @@
-# ikarosu-rc1 firmware: 0.6.0, Bluetooth on USB power
+# ikarosu-rc1 firmware: 0.6.1, Bluetooth on USB power
 
 Clean-room firmware for the REALFORCE RC1 JIS (`C1HJ`, STM32L433RC), written only from `docs/spec/` (see
 [REENGINEER.md](../REENGINEER.md)). 0.3.0 builds on 0.2.0, which types on our RC1 (`docs/hardware-log.md`). It keeps
@@ -68,10 +68,10 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
     (`7E06`) then Fn + 1-4: pair on that slot, replacing what it holds. **Fn + Esc** (`7E07`): cancel, back to the last
     output. **Fn + Delete** (`7E08`), only in pairing mode: delete **all** pairings. **Fn + F9** (`7E09`): show the
     output on the LED. **Fn + 5 / Fn + 0** (`7E01`): USB.
-  - From the moment a slot is chosen USB sees every key released, and keys go nowhere until the link is up. Then the
-    8-byte boot report (six keys) and the media keys go out, one frame per ms. Typing over Bluetooth does not wake a
+  - From the moment a slot is chosen USB sees every key released, and keys go to the module only. While it waits
+    for a host they serve to type a pairing code (0.6.1; 0.6.0 dropped them). Once connected the 8-byte boot report (six keys) and the media keys go out, one frame per ms. Typing over Bluetooth does not wake a
     sleeping USB host.
-  - **It always falls back to USB**: 180 s in pairing mode, 60 s of waiting or connecting (a lost link reconnects by
+  - **It always falls back to USB**: 180 s in pairing mode, 60 s of waiting (from the last key typed) or connecting (a lost link reconnects by
     itself for 60 s), a module that does not start (three tries) or keeps READY low for 1 s.
   - The battery level goes to the host at every new link and when the battery key is pressed. No polling.
   - Unplugging USB sends the module to idle and resets into the battery state: the keyboard is off until replugged.
@@ -104,7 +104,7 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   word and resets. **The keymap the keys use is the stored one.**
 - **Vendor channel** (interface 2, `vendor-protocol.md` v1 set):
   - `01` session.
-  - `02`: model plus the Topre version A0.09 (`0A 00 00 09`). The model is identity bytes 0-7 when bytes 0-2 are
+  - `02`: model plus the Topre version A0.0A (`0A 00 00 0A`). The model is identity bytes 0-7 when bytes 0-2 are
     `C1H`, else `C1HJ0000` (A0.12's rule).
   - `C1` ROM blocks 0-255: every block from Topre's pages exactly as `flash-layout.md` "ROM blocks" maps them
     (identity page for blocks 0-3 and 55, the settings bank for the settings blocks, the small journal's start-up
@@ -160,10 +160,10 @@ python3 firmware/tests/run_tests.py
 Output in `firmware/build/`:
 
 - `ikarosu-rc1.elf`, `.bin` and `.map`.
-- `ikarosu-rc1-0.6.0-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
-  tag `C1HJ####` and version `0A 00 00 09` (A0.09). It also prints the E1 payload.
+- `ikarosu-rc1-0.6.1-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
+  tag `C1HJ####` and version `0A 00 00 0A` (A0.0A). It also prints the E1 payload.
 
-The build prints the flash and RAM it uses. 0.6.0 (Vial and NKRO, the default): **flash 29,400 of 131,072 bytes
+The build prints the flash and RAM it uses. 0.6.1 (Vial and NKRO, the default): **flash 29,392 of 131,072 bytes
 (22.4 %), RAM 9,212 of 65,536 bytes static** (.data 40, .bss 9,172), main stack 56,324 bytes with a 4,096 reserve.
 `RC1_VIAL=0`: flash 20,364 (0.3.0 figure), RAM 6,332. The embedded definition is 588 bytes of LZMA (1,678 bytes of JSON), keyboard
 ID `07c0b99d0fde61ac`. The version string inside the image is
@@ -179,7 +179,7 @@ Submodules (same commits as ikarosu): `third_party/tinyusb` at `dae3f9a366bfcddb
 
 ## Tests
 
-`tests/run_tests.py` runs nine groups of checks (0.6.0: 168 + 148 + 273 + 131 + 104 + 93 C checks plus the Python checks, all
+`tests/run_tests.py` runs nine groups of checks (0.6.1: 168 + 148 + 273 + 131 + 104 + 102 C checks plus the Python checks, all
 passing):
 
 1. **Host core tests** (`tests/host_core_test.c`): the vendor replies (01, 02 with the Topre version, C1 model

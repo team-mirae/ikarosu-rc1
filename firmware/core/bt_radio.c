@@ -126,7 +126,9 @@ static void set_link(link_t l, uint32_t now)
     s_link_t0 = now;
     s_battery_due = 0;
     report_set_output(l != L_USB);
-    report_radio_link(l == L_CONNECTED);
+    report_radio_link(l == L_CONNECTED ? REPORT_RADIO_UP
+                      : l == L_WAIT_PAIR || l == L_CONNECTING ? REPORT_RADIO_WAITING
+                                                              : REPORT_RADIO_DOWN);
 }
 
 /* A new choice replaces the frames not sent yet, but never a "delete all pairings". */
@@ -392,7 +394,9 @@ static void transact(uint32_t now)
         return;
     }
     bool attention = bt_io_attention() && now != s_status_ms;             /* 7.6: once per ms while low */
-    bool may_report = s_link == L_CONNECTED && now != s_report_ms;        /* 5.5: we send one frame per ms */
+    /* 5.5: we send one frame per ms. Keys also go out while waiting: the host may ask for a pairing code, which the
+     * module can only get from C0 (it has no other command for it). B1/B2 is ahead of them in the queue. */
+    bool may_report = now != s_report_ms;
     if (!attention && !s_identity_due && !s_qn && !(may_report && s_battery_due)) {
         n = may_report ? report_radio_peek(tx) : 0u;
         if (n == 0u) {
@@ -429,6 +433,9 @@ static void transact(uint32_t now)
         s_report_ms = now;
         if (transfer(tx, rx, n, now)) {
             report_radio_pop();
+            if (s_link == L_WAIT_PAIR) {
+                s_link_t0 = now; /* power.md 7.2: key activity restarts the 60 s; time to type the code */
+            }
         }
     }
 }

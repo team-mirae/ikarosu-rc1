@@ -43,3 +43,7 @@ Every install on a real RC1, newest last. One change per install; the user check
   (Vial remaps kept, a second press during the flash, Fn + F10 from ANSI mode) were not reported one by one. The
   keyboard was still on 0.4.0 before this install; CONNECT showed 100 % on 2026-12-20. Green does not settle whether
   the battery charges under ikarosu-rc1 (`power.md` open question 12): check the colour again over the coming days.
+- 2026-12-26: **firmware 0.6.0** (`ikarosu-rc1-0.6.0-c1hj.rfb`, A0.09, 29,392 B: Bluetooth on USB power, feature 5's second slice)
+  installed with `ikarosu-rc1 flash` over 0.5.0. Came back as `C1HJ53 A0.09`. User: macOS asks for a pairing code, and it
+  cannot be typed. So the module starts, takes our commands and is seen by the host; 0.6.0 sent it no keys before the
+  link was up. Fixed in 0.6.1.

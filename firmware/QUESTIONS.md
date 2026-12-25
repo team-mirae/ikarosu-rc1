@@ -216,9 +216,13 @@ made these choices:
     odd reply never replaces a pairing.
 61. **Events of the link being left.** *Chosen:* "connected" counts only once our own `B1`/`B2` has gone out.
 62. **Timeouts on USB power** (power.md 7.2, 7.3). *Chosen:* 180 s in pairing mode, 60 s while waiting on a slot or
-    connecting, then `B4 01` and USB. The 60 s run from the choice (or the lost link) and typing does not extend them.
+    connecting, then `B4 01` and USB. The 60 s run from the choice (or the lost link); while pairing, every key typed restarts them.
     After a host has slept for more than 60 s its slot must be chosen again.
-63. **Keys while not connected** go nowhere (neither host), as A0.12 sends them only to the active output.
+63. **Keys while not connected.** 5.5 sends reports "when the active output is a Bluetooth slot" without saying whether
+    that includes waiting, and no section mentions a pairing code. 0.6.0 dropped keys until the link was up; on the
+    real RC1 macOS asked for a code to be typed, which was then impossible. *Chosen (0.6.1):* key changes go out as
+    `C0`/`C1` while pairing or connecting too (after `B1`/`B2`, with no state sent first), since 5.3 has no other
+    command that could carry the code. *The spec should say how A0.12 does it, and whether a status bit announces it.*
 64. **LED.** Row 1's breathing is a plain slow blink, 1.5 s on / 1.5 s off (no PWM yet). No "connected" flash (5.2, open
     question 8). With Bluetooth as the output the patterns are shown even if a USB host has suspended the bus.
 65. **Battery level** (5.6). power.md 4.5 reads the gauge only on a key press. *Chosen:* one more read at every new link,

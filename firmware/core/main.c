@@ -1,5 +1,5 @@
 /*
- * ikarosu-rc1 0.6.0, "Bluetooth on USB power" (firmware/README.md): a super-loop, no RTOS.
+ * ikarosu-rc1 0.6.1, "Bluetooth on USB power" (firmware/README.md): a super-loop, no RTOS.
  *
  * On USB power (PC6 low): power-up rail sequence, 80 MHz in voltage range 1, USB with A0.12's descriptors (NKRO
  * build: interface 1 offset 31 = 02), the EC scan (one pass every 2 ms in TIM7's interrupt), calibration and edge

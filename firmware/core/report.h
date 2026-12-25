@@ -48,8 +48,10 @@ unsigned report_dropped(void); /* entries dropped because the queue was full (ea
 
 /* Where the keys go. A change releases everything on the output that loses them. */
 void report_set_output(bool radio);
-/* The Bluetooth link: going up sends the current state first; while down nothing is queued. */
-void report_radio_link(bool up);
+/* The Bluetooth link. DOWN: nothing is queued. WAITING (pairing or connecting): only key changes made from now on, so
+ * that a pairing code can be typed. UP: the current state first, then every change. */
+typedef enum { REPORT_RADIO_DOWN = 0, REPORT_RADIO_WAITING, REPORT_RADIO_UP } report_radio_t;
+void report_radio_link(report_radio_t link);
 #define REPORT_RADIO_MAX 9u
 /* Next radio frame, command byte first (C0 + 8 or C1 + 5 bytes); its length, 0 = nothing. */
 unsigned report_radio_peek(uint8_t buf[REPORT_RADIO_MAX]);
