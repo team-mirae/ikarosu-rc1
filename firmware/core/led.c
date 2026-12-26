@@ -91,6 +91,8 @@ void led_ctl_flash(led_ctl_t *c, uint8_t rgb, uint32_t now)
     }
 }
 
+void led_ctl_usb(led_ctl_t *c, uint32_t now) { flash(c, LED_G, 1000u, true, now); }
+
 void led_ctl_power_on(led_ctl_t *c, uint32_t now) { flash(c, LED_G, LED_POWER_ON_MS, false, now); }
 
 void led_ctl_power_off(led_ctl_t *c, uint32_t now)

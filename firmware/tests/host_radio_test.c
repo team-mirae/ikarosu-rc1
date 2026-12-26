@@ -710,6 +710,15 @@ static void test_led(void)
     CHECK(ok, "slot check, slot 2: two blue blinks of 250/250");
     led_ctl_slot(&c, 4, 2000);
     CHECK(led_ctl_update(&c, LED_OFF, 0, 4199) == LED_G && led_ctl_update(&c, LED_OFF, 0, 4200) == 0, "USB: 2200 ms");
+    led_ctl_usb(&c, 2300);
+    ok = true;
+    for (uint32_t t = 2300; t < 4400; t++) {
+        ok &= led_ctl_update(&c, LED_OFF, 0, t) == (t < 3300 && (t - 2300) % 500 < 250 ? LED_G : 0);
+    }
+    CHECK(ok, "switched to USB: two green blinks of 250/250");
+    led_ctl_usb(&c, 4400);
+    CHECK(led_ctl_update(&c, LED_HANDOFF, 0, 4401) == (LED_R | LED_G | LED_B) && led_ctl_update(&c, LED_OFF, 0, 4402) == 0,
+          "not over a hand-off");
     led_ctl_power_on(&c, 4500);
     CHECK(led_ctl_update(&c, LED_OFF, 0, 4999) == LED_G && led_ctl_update(&c, LED_OFF, 0, 5000) == 0, "power on: 500 ms");
     led_ctl_slot(&c, 0xFF, 5000);

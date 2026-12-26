@@ -6,7 +6,7 @@
 [ikarosu](https://github.com/team-mirae/ikarosu) for the HHKB Professional HYBRID and
 [ikarosu-studio](https://github.com/team-mirae/ikarosu-studio) for the HHKB Studio.
 
-**Status:** works as a daily keyboard firmware on our own RC1 (version 0.7.2, 2026-12-26). It has been tested on that one
+**Status:** works as a daily keyboard firmware on our own RC1 (version 0.7.3, 2026-12-26). It has been tested on that one
 JIS keyboard only. The US RC1 (`C1HK`) is not supported. There are no ready-made downloads yet: build it yourself.
 
 **Read [CAUTION.md](CAUTION.md) before installing anything.**
@@ -29,7 +29,7 @@ combos (Vial stores them, but they do nothing).
 | Keys | What they do |
 |---|---|
 | Fn + 1 to 4 | Bluetooth slot 1 to 4: connect, or pair if the slot is empty |
-| Fn + 5 or Fn + 0 | USB |
+| Fn + 5 or Fn + 0 | USB (two green blinks) |
 | Fn + P, then Fn + 1 to 4 | Pair a new device on that slot, **replacing its pairing** |
 | Fn + Esc | Cancel pairing or connecting |
 | Fn + P, then Fn + Delete | **Delete all pairings** |
@@ -51,7 +51,7 @@ git submodule update --init firmware/third_party/tinyusb
 cargo build --release --manifest-path cli/Cargo.toml
 firmware/build.sh
 cli/target/release/ikarosu-rc1 list                                              # read-only: which RC1 is connected
-cli/target/release/ikarosu-rc1 flash firmware/build/ikarosu-rc1-0.7.2-c1hj.rfb
+cli/target/release/ikarosu-rc1 flash firmware/build/ikarosu-rc1-0.7.3-c1hj.rfb
 ```
 
 Back to stock, with your own copy of Topre's firmware:

@@ -67,6 +67,8 @@ void led_ctl_init(led_ctl_t *c, led_state_t state, uint32_t now);
 void led_ctl_flash(led_ctl_t *c, uint8_t rgb, uint32_t now);
 /* The slot check (indicators.md 5 row 6): slot 0-3 = Bluetooth, 4 = USB, anything else shows nothing. */
 void led_ctl_slot(led_ctl_t *c, uint8_t slot, uint32_t now);
+/* The output is USB now: two green blinks of 250/250 ms. */
+void led_ctl_usb(led_ctl_t *c, uint32_t now);
 /* Power-on by the button: green for LED_POWER_ON_MS. */
 #define LED_POWER_ON_MS 500u
 void led_ctl_power_on(led_ctl_t *c, uint32_t now);

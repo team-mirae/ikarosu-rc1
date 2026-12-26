@@ -1,5 +1,5 @@
 /*
- * ikarosu-rc1 0.7.2, "power button" (firmware/README.md): a super-loop, no RTOS.
+ * ikarosu-rc1 0.7.3, "power button" (firmware/README.md): a super-loop, no RTOS.
  *
  * Start: on battery (PC6 high) the keyboard is off (platform/power.c, STOP2) until the power button is pressed; with
  * USB power, or after the button, the power-up rail sequence and 80 MHz in voltage range 1. Then the EC scan (one pass
@@ -198,6 +198,7 @@ int main(void)
     uint32_t off_t0 = 0;
     bool off_radio = false;   /* Bluetooth was in use when we were switched off with USB power */
     bool on_press = false;    /* this press switched us on: holding it on does not switch off again */
+    bool was_radio = false;         /* Bluetooth was the output a pass ago */
     bool quiet_connect = s_battery; /* reconnecting because we were switched on: no blue blinks */
     led_ctl_t led;
     led_ctl_init(&led, LED_OFF, millis());
@@ -347,6 +348,11 @@ int main(void)
         if (out_key == KC_BT_SLOT) {
             led_ctl_slot(&led, radio_slot(), now);
         }
+        /* Switched to USB, by Fn + 5 / Fn + 0 (also when it was USB already) or because Bluetooth gave up. */
+        if (!radio_is_output() && !s_off && !s_battery && (was_radio || out_key == KC_USB)) {
+            led_ctl_usb(&led, now);
+        }
+        was_radio = radio_is_output();
 
         /* indicators.md 5: nothing shown once configured, except ANSI mode's cyan blink (ansi.md 8) and the flashes.
          * Magenta only when a host is there: on a charger nothing is waiting for us. */

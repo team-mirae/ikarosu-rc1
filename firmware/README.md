@@ -1,4 +1,4 @@
-# ikarosu-rc1 firmware: 0.7.2, charging, battery operation and the power button
+# ikarosu-rc1 firmware: 0.7.3, charging, battery operation and the power button
 
 Clean-room firmware for the REALFORCE RC1 JIS (`C1HJ`, STM32L433RC), written only from `docs/spec/` (see
 [REENGINEER.md](../REENGINEER.md)). 0.3.0 builds on 0.2.0, which types on our RC1 (`docs/hardware-log.md`). It keeps
@@ -122,7 +122,7 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
   word and resets. **The keymap the keys use is the stored one.**
 - **Vendor channel** (interface 2, `vendor-protocol.md` v1 set):
   - `01` session.
-  - `02`: model plus the Topre version A0.0D (`0A 00 00 0D`). The model is identity bytes 0-7 when bytes 0-2 are
+  - `02`: model plus the Topre version A0.0E (`0A 00 00 0E`). The model is identity bytes 0-7 when bytes 0-2 are
     `C1H`, else `C1HJ0000` (A0.12's rule).
   - `C1` ROM blocks 0-255: every block from Topre's pages exactly as `flash-layout.md` "ROM blocks" maps them
     (identity page for blocks 0-3 and 55, the settings bank for the settings blocks, the small journal's start-up
@@ -156,6 +156,7 @@ Read [CAUTION.md](../CAUTION.md) before installing anything. Nothing in this dir
 | USB power, waiting for the host to configure us (0.7.0: only once a host has talked to us, not on a charger) | magenta (red + blue), 250 ms on / 250 ms off |
 | Configured by the host (0.3.1 and later) | off: no running heartbeat (indicators.md 5; 0.2.0 and 0.3.0 blinked green-blue-blue every 2 s) |
 | E0 accepted, hand-off pending (and during the emergency hand-off) | solid white |
+| Switched to USB (0.7.3): Fn + 5, Fn + 0, or Bluetooth gave up | two green blinks, 250/250 ms |
 | Switched on with the button (0.7.2) | solid green for 0.5 s; the reconnect that follows shows nothing |
 | Switching off with the button (0.7.0; 0.7.1 also with USB power) | solid yellow for 1.5 s |
 | Battery check (0.5.0; covers everything but the hand-off) | solid green (≥ 70 %), yellow (30-69 %) or red (< 30 %) for 1 s |
@@ -179,11 +180,11 @@ python3 firmware/tests/run_tests.py
 Output in `firmware/build/`:
 
 - `ikarosu-rc1.elf`, `.bin` and `.map`.
-- `ikarosu-rc1-0.7.2-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
-  tag `C1HJ####` and version `0A 00 00 0D` (A0.0D). It also prints the E1 payload.
+- `ikarosu-rc1-0.7.3-c1hj.rfb`: the container Topre's updater installs. `tools/pack_rfb.py` packs it with model
+  tag `C1HJ####` and version `0A 00 00 0E` (A0.0E). It also prints the E1 payload.
 
-The build prints the flash and RAM it uses. 0.7.2 (Vial and NKRO, the default): **flash 32,792 of 131,072 bytes
-(25.0 %), RAM 9,260 of 65,536 bytes static** (.data 40, .bss 9,220), main stack 56,276 bytes with a 4,096 reserve.
+The build prints the flash and RAM it uses. 0.7.3 (Vial and NKRO, the default): **flash 32,856 of 131,072 bytes
+(25.1 %), RAM 9,260 of 65,536 bytes static** (.data 40, .bss 9,220), main stack 56,276 bytes with a 4,096 reserve.
 `RC1_VIAL=0`: flash 20,364 (0.3.0 figure), RAM 6,332. The embedded definition is 588 bytes of LZMA (1,678 bytes of JSON), keyboard
 ID `07c0b99d0fde61ac`. The version string inside the image is
 `ikarosu-rc1|C1HJ|vial|<VERSION>-<commit>` (`typing` when `RC1_VIAL=0`). Override the Topre version with
@@ -198,7 +199,7 @@ Submodules (same commits as ikarosu): `third_party/tinyusb` at `dae3f9a366bfcddb
 
 ## Tests
 
-`tests/run_tests.py` runs ten groups of checks (0.7.2: 170 + 153 + 273 + 131 + 109 + 51 + 124 C checks plus the Python checks, all
+`tests/run_tests.py` runs ten groups of checks (0.7.3: 170 + 153 + 273 + 131 + 109 + 51 + 126 C checks plus the Python checks, all
 passing):
 
 1. **Host core tests** (`tests/host_core_test.c`): the vendor replies (01, 02 with the Topre version, C1 model

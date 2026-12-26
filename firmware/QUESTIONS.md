@@ -277,3 +277,11 @@ implemented yet. The user asked for charging and battery operation in one releas
     the slot check or a reconnect: neither is done. Any key reconnects, and Fn + F9 shows the output.
 85. **Light at power-on** (user, 2026-12-26): green for 0.5 s, then the reconnect is silent. If no slot is bonded, the
     "waiting to pair" blinks still show, because the user has to act. After plugging in, a reconnect still blinks blue.
+
+## New in 0.7.3
+
+86. **Light when the output becomes USB** (user, 2026-12-26). indicators.md row 5 has a 1.2 s green "connected" light,
+    which 5.2 proposes to drop. *Chosen:* two green blinks of 250/250 ms at Fn + 5 or Fn + 0, also when USB was the
+    output already, and when Bluetooth gives up and falls back to USB. Not at start, not when switching off, and nothing
+    on battery, where there is no USB to switch to. Bluetooth keeps "off once connected".
+87. **Version numbers run out**: `A0.0F` is the last one the `A0.0n` rule and the CLI know. One more after this.
